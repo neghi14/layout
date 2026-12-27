@@ -1,0 +1,12 @@
+package kernel
+
+// DomainEvent is a fact that happened in a domain and is worth publishing.
+type DomainEvent interface {
+	Name() string
+}
+
+// IntegrationEvent is a fact published across module or process boundaries.
+type IntegrationEvent interface {
+	Name() string
+	Payload() map[string]any
+}

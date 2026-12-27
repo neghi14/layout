@@ -1,0 +1,39 @@
+// Command runtime runs __PROJECT_NAME__'s background jobs and integration-event
+// consumers. It exposes no public routes; workers are wired with the first job.
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"__MODULE_PATH__/server/apps/__APP__/config"
+	"__MODULE_PATH__/server/apps/__APP__/internal/bootstrap"
+)
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
+	cfg, err := config.Parse()
+	if err != nil {
+		logger.Error("invalid configuration", "error", err)
+		os.Exit(1)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	b, err := bootstrap.New(ctx, cfg)
+	if err != nil {
+		logger.Error("bootstrap failed", "error", err)
+		os.Exit(1)
+	}
+	defer b.Close()
+
+	logger.Info("runtime started", "env", cfg.Env)
+	<-ctx.Done()
+	logger.Info("runtime stopping")
+}

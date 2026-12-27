@@ -1,0 +1,32 @@
+package httpx
+
+import (
+	"strconv"
+	"time"
+
+	"__MODULE_PATH__/server/libs/shared/kernel"
+)
+
+// QueryInt parses the named query parameter as a base-10 int64, returning 0
+// when it is absent or invalid.
+func QueryInt(c *Context, key string) int64 {
+	value, _ := strconv.ParseInt(c.Query(key), 10, 64)
+	return value
+}
+
+// ParseTime parses an RFC 3339 query value. An empty value returns the zero
+// time; an invalid value returns an invalid_date domain error.
+func ParseTime(value string) (time.Time, error) {
+	if value == "" {
+		return time.Time{}, nil
+	}
+	parsed, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return time.Time{}, kernel.DomainError{
+			Kind:    kernel.ErrorKindInvalid,
+			Code:    "invalid_date",
+			Message: "dates must be RFC 3339 timestamps",
+		}
+	}
+	return parsed, nil
+}

@@ -1,0 +1,79 @@
+package outbox
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"__MODULE_PATH__/server/libs/shared/events"
+)
+
+const (
+	BatchSize      = 100
+	retryBaseDelay = 5 * time.Second
+	retryMaxDelay  = 5 * time.Minute
+)
+
+// Processor loads pending outbox entries, publishes them to a bus and tracks
+// processing state.
+type Processor struct {
+	repository events.OutboxRepository
+	publisher  events.Publisher
+}
+
+func NewProcessor(repository events.OutboxRepository, publisher events.Publisher) *Processor {
+	return &Processor{repository: repository, publisher: publisher}
+}
+
+var _ OutboxProcessor = (*Processor)(nil)
+
+func (p *Processor) Process(ctx context.Context) error {
+	if p.repository == nil || p.publisher == nil {
+		return nil
+	}
+	entries, err := p.repository.Pending(ctx, BatchSize)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, entry := range entries {
+		now := time.Now().UTC()
+		payload := map[string]any{}
+		if len(entry.Payload) > 0 {
+			if err := json.Unmarshal(entry.Payload, &payload); err != nil {
+				if markErr := p.repository.MarkFailed(ctx, entry.ID, now.Add(retryDelay(entry.Attempts))); markErr != nil {
+					errs = append(errs, markErr)
+				}
+				errs = append(errs, err)
+				continue
+			}
+		}
+		envelope := events.EventEnvelope{
+			ID:         entry.ID,
+			Type:       entry.EventName,
+			OccurredAt: entry.OccurredAt,
+			Payload:    payload,
+		}
+		if err := p.publisher.Publish(ctx, envelope); err != nil {
+			if markErr := p.repository.MarkFailed(ctx, entry.ID, now.Add(retryDelay(entry.Attempts))); markErr != nil {
+				errs = append(errs, markErr)
+			}
+			errs = append(errs, err)
+			continue
+		}
+		if err := p.repository.MarkProcessed(ctx, entry.ID, now); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func retryDelay(attempts int) time.Duration {
+	attempts = min(max(attempts, 0), 6)
+	delay := retryBaseDelay << attempts
+	if delay > retryMaxDelay {
+		return retryMaxDelay
+	}
+	return delay
+}

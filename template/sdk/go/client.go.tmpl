@@ -1,0 +1,15 @@
+// Package sdk is the Go client skeleton for __PROJECT_NAME__'s public API.
+package sdk
+
+import "net/http"
+
+// Client calls the __PROJECT_NAME__ public API.
+type Client struct {
+	BaseURL    string
+	HTTPClient *http.Client
+}
+
+// New returns a client for baseURL using http.DefaultClient.
+func New(baseURL string) *Client {
+	return &Client{BaseURL: baseURL, HTTPClient: http.DefaultClient}
+}

@@ -1,0 +1,18 @@
+// Package worker defines the shared contract for periodic background work
+// executed by cmd/runtime workers.
+package worker
+
+import (
+	"context"
+	"time"
+)
+
+// Work is a periodic background task.
+type Work interface {
+	// Name identifies the worker in logs.
+	Name() string
+	// Interval is the delay between Work executions.
+	Interval() time.Duration
+	// Work executes one unit of background work.
+	Work(ctx context.Context) error
+}

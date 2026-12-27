@@ -1,0 +1,90 @@
+package httpx
+
+import (
+	"fmt"
+
+	"github.com/oaswrap/spec/openapi"
+)
+
+// PaginationParameters documents the standard page/per_page query parameters
+// on an OpenAPI operation (e.g. via option.CustomizeOperation).
+func PaginationParameters(op *openapi.Operation) {
+	op.Parameters = append(op.Parameters,
+		queryParameter("page", "Page number (default 1)", &openapi.Schema{
+			Type:    "integer",
+			Default: 1,
+			Minimum: floatPtr(1),
+		}),
+		queryParameter("per_page", "Items per page (default 20, max 50)", &openapi.Schema{
+			Type:    "integer",
+			Default: 20,
+			Minimum: floatPtr(1),
+			Maximum: floatPtr(50),
+		}),
+	)
+}
+
+// DateRangeParameters documents optional inclusive RFC 3339 date bounds.
+func DateRangeParameters(op *openapi.Operation) {
+	op.Parameters = append(op.Parameters,
+		queryParameter("from", "Inclusive lower bound as an RFC 3339 timestamp.", &openapi.Schema{
+			Type:   "string",
+			Format: "date-time",
+		}),
+		queryParameter("to", "Inclusive upper bound as an RFC 3339 timestamp.", &openapi.Schema{
+			Type:   "string",
+			Format: "date-time",
+		}),
+	)
+}
+
+// LimitParameter documents a list limit with its default and maximum.
+func LimitParameter(defaultValue, maximum int) func(*openapi.Operation) {
+	return func(op *openapi.Operation) {
+		op.Parameters = append(op.Parameters, queryParameter(
+			"limit",
+			fmt.Sprintf("Maximum items (default %d, max %d)", defaultValue, maximum),
+			&openapi.Schema{
+				Type:    "integer",
+				Default: defaultValue,
+				Minimum: floatPtr(1),
+				Maximum: floatPtr(float64(maximum)),
+			},
+		))
+	}
+}
+
+// CursorPaginationParameters documents opaque cursor pagination with a limit.
+func CursorPaginationParameters(op *openapi.Operation) {
+	op.Parameters = append(op.Parameters, queryParameter(
+		"cursor",
+		"Opaque cursor returned by the previous page.",
+		&openapi.Schema{Type: "string"},
+	))
+	LimitParameter(20, 100)(op)
+}
+
+// OffsetLimitParameters documents offset-based pagination with a limit.
+func OffsetLimitParameters(op *openapi.Operation) {
+	op.Parameters = append(op.Parameters, queryParameter(
+		"offset",
+		"Number of items to skip (default 0).",
+		&openapi.Schema{
+			Type:    "integer",
+			Default: 0,
+			Minimum: floatPtr(0),
+		},
+	))
+	LimitParameter(20, 100)(op)
+}
+
+func queryParameter(name, description string, schema *openapi.Schema) *openapi.Parameter {
+	return &openapi.Parameter{
+		Name:        name,
+		In:          string(openapi.ParameterInQuery),
+		Description: description,
+		Schema:      schema,
+	}
+}
+
+func floatPtr(v float64) *float64 { return &v }

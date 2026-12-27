@@ -1,0 +1,63 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"__MODULE_PATH__/server/apps/__APP__/cmd/console/router"
+	"__MODULE_PATH__/server/apps/__APP__/config"
+	"__MODULE_PATH__/server/apps/__APP__/internal/bootstrap"
+)
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
+	cfg, err := config.Parse()
+	if err != nil {
+		logger.Error("invalid configuration", "error", err)
+		os.Exit(1)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	b, err := bootstrap.New(ctx, cfg)
+	if err != nil {
+		logger.Error("bootstrap failed", "error", err)
+		os.Exit(1)
+	}
+	defer b.Close()
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           router.New(b.Capabilities(), b, logger),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("console listening", "addr", cfg.Addr, "env", cfg.Env)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		if !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("server error", "error", err)
+			os.Exit(1)
+		}
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			logger.Error("shutdown error", "error", err)
+		}
+	}
+}

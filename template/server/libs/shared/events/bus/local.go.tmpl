@@ -1,0 +1,73 @@
+// Package bus provides event-bus implementations for integration events.
+package bus
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"__MODULE_PATH__/server/libs/shared/events"
+	"__MODULE_PATH__/server/libs/shared/kernel"
+)
+
+// Local is an in-process event bus. Publish invokes matching handlers
+// synchronously and returns their joined errors to the outbox processor.
+type Local struct {
+	mu     sync.RWMutex
+	byType map[string][]events.Handler
+	all    map[string]events.Handler
+}
+
+func NewLocal() *Local {
+	return &Local{
+		byType: make(map[string][]events.Handler),
+		all:    make(map[string]events.Handler),
+	}
+}
+
+var _ events.Bus = (*Local)(nil)
+
+func (b *Local) Publish(ctx context.Context, envelope events.EventEnvelope) error {
+	b.mu.RLock()
+	specific := append([]events.Handler(nil), b.byType[envelope.Type]...)
+	all := make([]events.Handler, 0, len(b.all))
+	for _, handler := range b.all {
+		all = append(all, handler)
+	}
+	b.mu.RUnlock()
+
+	var errs []error
+	for _, handler := range specific {
+		if err := handler(ctx, envelope); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	for _, handler := range all {
+		if err := handler(ctx, envelope); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (b *Local) Subscribe(event kernel.IntegrationEvent, handler events.Handler) error {
+	if event == nil || handler == nil {
+		return nil
+	}
+	b.mu.Lock()
+	b.byType[event.Name()] = append(b.byType[event.Name()], handler)
+	b.mu.Unlock()
+	return nil
+}
+
+func (b *Local) SubscribeAll(consumer string, handler events.Handler) error {
+	if consumer == "" || handler == nil {
+		return nil
+	}
+	b.mu.Lock()
+	b.all[consumer] = handler
+	b.mu.Unlock()
+	return nil
+}
+
+func (b *Local) Close() {}

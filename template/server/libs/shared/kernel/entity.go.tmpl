@@ -1,0 +1,17 @@
+package kernel
+
+// Entity is a domain object with a stable identity.
+type Entity[ID comparable] struct {
+	id ID
+}
+
+// NewEntity builds an entity with the given identity.
+func NewEntity[ID comparable](id ID) Entity[ID] {
+	return Entity[ID]{id: id}
+}
+
+// ID returns the entity's identity.
+func (e Entity[ID]) ID() ID { return e.id }
+
+// Equals reports whether both entities share the same identity.
+func (e Entity[ID]) Equals(other Entity[ID]) bool { return e.id == other.id }

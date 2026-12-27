@@ -1,0 +1,15 @@
+package utils
+
+import "time"
+
+// Clock supplies the current time to usecases.
+type Clock interface {
+	Now() time.Time
+}
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now().UTC() }
+
+// NewClock returns a Clock backed by the system clock.
+func NewClock() Clock { return systemClock{} }

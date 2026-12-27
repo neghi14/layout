@@ -1,0 +1,10 @@
+// Package outbox processes durable module outbox rows and publishes them to
+// the shared event bus.
+package outbox
+
+import "context"
+
+// OutboxProcessor processes pending outbox entries.
+type OutboxProcessor interface {
+	Process(ctx context.Context) error
+}

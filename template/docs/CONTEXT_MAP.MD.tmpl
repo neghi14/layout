@@ -1,0 +1,26 @@
+# {{.ProjectName}} — Context Map & Modules Map
+
+> Skeleton created by `$project-init` (`layout init`). `server/apps/{{.App}}/`
+> is the single application Go module: entrypoints live under `cmd/`, process
+> config in `config/`, composition in `internal/bootstrap/`, and bounded-context
+> modules under `modules/<context>/<module>/`. Each module package exposes only
+> its `contracts/` facade; modules talk through contracts and integration events,
+> never cross-module SQL or `internal/` imports. `server/libs/` holds shared
+> infrastructure only. Run `$bootstrapper` (backend scope) to document contexts,
+> ownership, capabilities, and dependency direction.
+
+## Contexts and modules
+
+{{range .Contexts}}- **{{.}}**
+{{- range $.ModulesByContext .}}
+  - `{{.Context}}/{{.Name}}` — module
+{{- end}}
+{{end}}
+## Not modules
+
+- `cmd/console` — first-party HTTP API.
+{{- if .API}}
+- `cmd/api` — public API.
+{{- end}}
+- `cmd/runtime` — background workers and integration-event consumers.
+- `cmd/specgen` — writes OpenAPI schemas into `resources/openapi/`.

@@ -1,0 +1,8 @@
+package kernel
+
+import "context"
+
+// Service is an executable application usecase.
+type Service[In, Out any] interface {
+	Execute(ctx context.Context, input In) (Out, error)
+}

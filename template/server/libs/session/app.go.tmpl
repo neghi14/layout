@@ -1,0 +1,75 @@
+package session
+
+import (
+	"context"
+	"net/http"
+
+	"__MODULE_PATH__/server/libs/shared/kernel"
+)
+
+var ErrEnvironmentForbidden = kernel.DomainError{
+	Kind:    kernel.ErrorKindForbidden,
+	Code:    "apikey.environment_forbidden",
+	Message: "API key cannot access this environment",
+}
+
+// AppPrincipal is the app and key resolved from an API key bearer token.
+type AppPrincipal struct {
+	AppID       string
+	WorkspaceID string
+	KeyID       string
+	Environment string
+	Label       string
+}
+
+func (p *AppPrincipal) ID() string { return p.AppID }
+
+// RequireEnvironment enforces that an environment-scoped operation matches the API key's environment.
+func (p *AppPrincipal) RequireEnvironment(environment string) error {
+	if p == nil || p.Environment == "" || environment == "" || p.Environment == environment {
+		return nil
+	}
+	return ErrEnvironmentForbidden
+}
+
+// APIKeyResolver resolves an API key token into an app principal.
+type APIKeyResolver interface {
+	ResolveAPIKey(ctx context.Context, token string) (AppPrincipal, error)
+}
+
+// APIKeyAuthorizer authorizes public API requests carrying an app API key.
+type APIKeyAuthorizer struct {
+	resolver APIKeyResolver
+}
+
+func NewAPIKeyAuthorizer(resolver APIKeyResolver) *APIKeyAuthorizer {
+	return &APIKeyAuthorizer{resolver: resolver}
+}
+
+func (a *APIKeyAuthorizer) Authorize(req *http.Request) (Principal, error) {
+	if a == nil || a.resolver == nil || req == nil {
+		return nil, ErrAuthenticationRequired
+	}
+	token, err := BearerToken(req)
+	if err != nil {
+		return nil, err
+	}
+	principal, err := a.resolver.ResolveAPIKey(req.Context(), token)
+	if err != nil {
+		return nil, err
+	}
+	if principal.AppID == "" || principal.WorkspaceID == "" {
+		return nil, ErrAuthenticationRequired
+	}
+	return &principal, nil
+}
+
+// AppPrincipalFromContext returns the app principal on ctx, if present.
+func AppPrincipalFromContext(ctx context.Context) (*AppPrincipal, bool) {
+	principal, ok := PrincipalFromContext(ctx)
+	if !ok {
+		return nil, false
+	}
+	p, ok := principal.(*AppPrincipal)
+	return p, ok && p != nil
+}

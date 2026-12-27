@@ -1,0 +1,51 @@
+[tools]
+pnpm = "12"
+go = "1.27"
+node = "24"
+"go:github.com/pressly/goose/v3/cmd/goose" = "v3.30.2"
+"go:github.com/air-verse/air" = "v1.68.0"
+
+[env]
+_.file = ".env"
+
+[tasks.sqlc]
+description = "Generate sqlc query packages"
+run = "cd server && sqlc generate"
+
+[tasks.specgen]
+description = "Generate OpenAPI schemas into resources"
+run = "cd server/apps/{{.App}} && go run ./cmd/specgen"
+{{- if .SDKGo}}
+
+[tasks."sdk:go"]
+description = "Generate the Go SDK client from the public API schema"
+run = "cd sdk/go && go build ./..."
+{{- end}}
+{{- if .SDKTS}}
+
+[tasks."sdk:ts"]
+description = "Generate the TypeScript SDK client from the public API schema"
+run = "cd sdk/ts && pnpm install && pnpm build"
+{{- end}}
+
+[tasks.migrate]
+description = "Apply database migrations per context"
+run = "{{range $i, $ctx := .Contexts}}{{if $i}} && {{end}}goose -dir server/resources/migrations/{{$ctx}} -table {{$ctx}}_migrations postgres \"${{$.EnvPrefix}}DATABASE_URL\" up{{end}}"
+
+[tasks.runtime]
+description = "Run background workers and integration-event consumers"
+run = "cd server/apps/{{.App}} && air --tmp_dir ./tmp/runtime --build.cmd 'go build -o ./tmp/runtime/main ./cmd/runtime' --build.bin './tmp/runtime/main' --build.include_ext go --misc.clean_on_exit true"
+
+[tasks.console]
+description = "Run the console API on :8080"
+run = "cd server/apps/{{.App}} && air --tmp_dir ./tmp/console --build.cmd 'go build -o ./tmp/console/main ./cmd/console' --build.bin './tmp/console/main' --build.include_ext go --misc.clean_on_exit true"
+{{- if .API}}
+
+[tasks.api]
+description = "Run the public API on :8082"
+run = "cd server/apps/{{.App}} && air --tmp_dir ./tmp/api --build.cmd 'go build -o ./tmp/api/main ./cmd/api' --build.bin './tmp/api/main' --build.include_ext go --misc.clean_on_exit true"
+{{- end}}
+
+[tasks.dev]
+description = "Run runtime and console{{if .API}} and api{{end}} together"
+run = "mise run -j {{if .API}}3{{else}}2{{end}} runtime ::: console{{if .API}} ::: api{{end}}"

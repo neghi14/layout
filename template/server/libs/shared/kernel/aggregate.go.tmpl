@@ -1,0 +1,28 @@
+package kernel
+
+// Aggregate is a consistency boundary identified by its root and the domain
+// events it has recorded.
+type Aggregate[R any] struct {
+	root   R
+	events []DomainEvent
+}
+
+// NewAggregate builds an aggregate around the given root.
+func NewAggregate[R any](root R) *Aggregate[R] {
+	return &Aggregate[R]{root: root}
+}
+
+// Root returns the aggregate root.
+func (a *Aggregate[R]) Root() R { return a.root }
+
+// AddEvent records a domain event on the aggregate.
+func (a *Aggregate[R]) AddEvent(event DomainEvent) {
+	a.events = append(a.events, event)
+}
+
+// PullEvents returns the recorded events and clears them from the aggregate.
+func (a *Aggregate[R]) PullEvents() []DomainEvent {
+	events := a.events
+	a.events = nil
+	return events
+}

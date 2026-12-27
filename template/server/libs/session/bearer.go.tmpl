@@ -1,0 +1,16 @@
+package session
+
+import (
+	"net/http"
+	"strings"
+)
+
+// BearerToken extracts the single token from an "Authorization: Bearer <token>"
+// header, returning ErrAuthenticationRequired when absent or malformed.
+func BearerToken(req *http.Request) (string, error) {
+	parts := strings.Fields(req.Header.Get("Authorization"))
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
+		return "", ErrAuthenticationRequired
+	}
+	return parts[1], nil
+}

@@ -1,0 +1,13 @@
+package utils
+
+// Truncate caps text to maxRunes runes and leaves shorter text unchanged.
+func Truncate(text string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
+	}
+	runes := []rune(text)
+	if len(runes) <= maxRunes {
+		return text
+	}
+	return string(runes[:maxRunes])
+}

@@ -1,0 +1,17 @@
+package kernel
+
+// ValueObject is a domain object defined by its value rather than an identity.
+type ValueObject[V comparable] struct {
+	value V
+}
+
+// NewValueObject builds a value object wrapping the given value.
+func NewValueObject[V comparable](value V) ValueObject[V] {
+	return ValueObject[V]{value: value}
+}
+
+// Value returns the wrapped value.
+func (v ValueObject[V]) Value() V { return v.value }
+
+// Equals reports whether the value object wraps the given value.
+func (v ValueObject[V]) Equals(value V) bool { return v.value == value }

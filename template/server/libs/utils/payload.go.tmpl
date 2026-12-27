@@ -1,0 +1,56 @@
+package utils
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+// DecodePayload maps an outbox event payload into a typed contract event.
+// Snake_case keys also get a PascalCase alias so untagged struct fields decode.
+func DecodePayload[T any](payload map[string]any) (T, error) {
+	var out T
+	raw, err := json.Marshal(payloadKeys(payload))
+	if err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func payloadKeys(payload map[string]any) map[string]any {
+	out := make(map[string]any, len(payload)*2)
+	for key, value := range payload {
+		out[key] = value
+		if !strings.Contains(key, "_") {
+			continue
+		}
+		parts := strings.Split(key, "_")
+		for index, part := range parts {
+			if part == "" {
+				continue
+			}
+			parts[index] = strings.ToUpper(part[:1]) + part[1:]
+		}
+		out[strings.Join(parts, "")] = value
+	}
+	return out
+}
+
+// PayloadString returns a trimmed string value for key from an event payload.
+func PayloadString(payload map[string]any, key string) string {
+	value, ok := payload[key].(string)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(value)
+}
+
+// PayloadValue returns PayloadString(payload, key) or fallback when missing.
+func PayloadValue(payload map[string]any, key, fallback string) string {
+	if value := PayloadString(payload, key); value != "" {
+		return value
+	}
+	return fallback
+}

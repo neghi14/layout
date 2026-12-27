@@ -1,0 +1,102 @@
+package httpx
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+
+	"__MODULE_PATH__/server/libs/shared/kernel"
+)
+
+const maxJSONBodyBytes int64 = 1 << 20
+
+var errMultipleJSONValues = errors.New("request body must contain a single JSON value")
+
+// Context wraps one HTTP request and response with helpers for parsing
+// request bodies and writing JSON responses.
+type Context struct {
+	request  *http.Request
+	response http.ResponseWriter
+}
+
+// New constructs a Context for a single HTTP exchange.
+func New(w http.ResponseWriter, r *http.Request) *Context {
+	return &Context{request: r, response: w}
+}
+
+// Context returns the standard library request context for usecase calls.
+func (c *Context) Context() context.Context { return c.request.Context() }
+
+func (c *Context) Request() *http.Request        { return c.request }
+func (c *Context) Response() http.ResponseWriter { return c.response }
+
+// Param returns the named path parameter from the route pattern.
+func (c *Context) Param(key string) string { return c.request.PathValue(key) }
+
+// Query returns the named query parameter.
+func (c *Context) Query(key string) string { return c.request.URL.Query().Get(key) }
+
+// QueryValues returns every value of the named query parameter.
+func (c *Context) QueryValues(key string) []string { return c.request.URL.Query()[key] }
+
+// Header returns the named request header.
+func (c *Context) Header(key string) string { return c.request.Header.Get(key) }
+
+// ClientIP returns the first X-Forwarded-For hop when present, otherwise the
+// direct peer address.
+func (c *Context) ClientIP() string {
+	if forwarded := c.request.Header.Get("X-Forwarded-For"); forwarded != "" {
+		first, _, _ := strings.Cut(forwarded, ",")
+		return strings.TrimSpace(first)
+	}
+	host, _, err := net.SplitHostPort(c.request.RemoteAddr)
+	if err != nil {
+		return c.request.RemoteAddr
+	}
+	return host
+}
+
+// Body reads the raw request body, rejecting anything larger than maxBytes
+// with a payload_too_large domain error (413 through Error).
+func (c *Context) Body(maxBytes int64) ([]byte, error) {
+	body, err := io.ReadAll(http.MaxBytesReader(c.response, c.request.Body, maxBytes))
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			return nil, kernel.DomainError{
+				Kind:    kernel.ErrorKindPayloadTooLarge,
+				Code:    "payload_too_large",
+				Message: "payload exceeds the size limit",
+			}
+		}
+		return nil, err
+	}
+	return body, nil
+}
+
+// Parse decodes a single JSON value from the request body, up to 1 MiB.
+func (c *Context) Parse(dst any) error { return c.ParseJSON(dst) }
+
+// ParseJSON decodes exactly one JSON value from the request body, up to 1 MiB.
+// Trailing JSON values, oversized bodies and malformed JSON are returned as
+// errors for Error to map.
+func (c *Context) ParseJSON(dst any) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(c.response, c.request.Body, maxJSONBodyBytes))
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	// Decode once more so trailing JSON values and oversized trailing data are
+	// rejected instead of being silently ignored.
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return errMultipleJSONValues
+		}
+		return err
+	}
+	return nil
+}

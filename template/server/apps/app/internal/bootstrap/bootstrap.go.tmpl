@@ -1,0 +1,101 @@
+package bootstrap
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"{{.ModulePath}}/server/apps/{{.App}}/config"
+	"{{.ModulePath}}/server/libs/database"
+	"{{.ModulePath}}/server/libs/shared/events"
+	"{{.ModulePath}}/server/libs/shared/events/bus"
+	"{{.ModulePath}}/server/libs/shared/module"
+	"{{.ModulePath}}/server/libs/utils"
+{{- range .Modules}}
+	{{.ModAlias}} "{{$.ModulePath}}/server/apps/{{$.App}}/modules/{{.Context}}/{{.Name}}"
+{{- end}}
+)
+
+// Capabilities aggregates the service contracts published by every module.
+type Capabilities struct {
+{{- range .Modules}}
+	{{.Field}} *{{.ModAlias}}.Capabilities
+{{- end}}
+}
+
+type Bootstrap struct {
+	cfg     config.Config
+	logger  *slog.Logger
+	pool    *database.Pool
+	bus     events.Bus
+	modules []module.Module
+	caps    *Capabilities
+}
+
+// New opens shared infrastructure, constructs every module, injects their
+// cross-module dependencies and runs Setup.
+func New(ctx context.Context, cfg config.Config) (*Bootstrap, error) {
+	logger := slog.Default()
+	pool, err := database.NewPool(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("open database pool: %w", err)
+	}
+	eventBus := bus.NewLocal()
+	b := &Bootstrap{cfg: cfg, logger: logger, pool: pool, bus: eventBus}
+
+	modCtx := &module.Context{
+		Logger:     logger,
+		Database:   pool,
+		UnitOfWork: database.NewUnitOfWork(pool),
+		Clock:      utils.NewClock(),
+		Bus:        eventBus,
+	}
+{{- range .Modules}}
+	{{.Var}} := {{.ModAlias}}.New(&cfg.{{.Field}})
+{{- end}}
+	modules := []module.Module{
+{{- range .Modules}}
+		{{.Var}},
+{{- end}}
+	}
+	for _, m := range modules {
+		if err := m.Setup(modCtx); err != nil {
+			b.Close()
+			return nil, fmt.Errorf("setup module %s: %w", m.Name(), err)
+		}
+	}
+
+	b.modules = modules
+	b.caps = &Capabilities{
+{{- range .Modules}}
+		{{.Field}}: {{.Var}}.Capabilities(),
+{{- end}}
+	}
+	return b, nil
+}
+
+func (b *Bootstrap) Close() {
+	if b.bus != nil {
+		b.bus.Close()
+		b.bus = nil
+	}
+	if b.pool != nil {
+		b.pool.Close()
+		b.pool = nil
+	}
+}
+
+func (b *Bootstrap) EventBus() events.Bus { return b.bus }
+
+func (b *Bootstrap) Modules() []module.Module { return b.modules }
+
+func (b *Bootstrap) Capabilities() *Capabilities { return b.caps }
+
+// Ping checks that the database pool is open and reachable.
+func (b *Bootstrap) Ping(ctx context.Context) error {
+	if b.pool == nil {
+		return errors.New("database pool is closed")
+	}
+	return b.pool.Ping(ctx)
+}

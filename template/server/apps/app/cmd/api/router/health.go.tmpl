@@ -1,0 +1,26 @@
+package router
+
+import (
+	"net/http"
+
+	"github.com/oaswrap/spec/adapter/chiopenapi"
+
+	"__MODULE_PATH__/server/libs/httpx"
+)
+
+// Health registers the liveness and readiness routes.
+func Health(r chiopenapi.Router, p Pinger) {
+	r.Get("/healthz", httpx.Wrap(func(c *httpx.Context) error {
+		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+	}))
+	r.Get("/readyz", httpx.Wrap(func(c *httpx.Context) error {
+		if err := p.Ping(c.Context()); err != nil {
+			return c.JSON(http.StatusServiceUnavailable, httpx.ResponseEnvelope{
+				Status:  httpx.FAIL,
+				Code:    "database_unavailable",
+				Message: "database is not reachable",
+			})
+		}
+		return c.JSON(http.StatusOK, map[string]string{"status": "ready"})
+	}))
+}

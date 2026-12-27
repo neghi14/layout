@@ -1,0 +1,42 @@
+package kernel
+
+import "errors"
+
+// ErrorKind classifies a domain error so transports can map it to a response
+// without inspecting messages.
+type ErrorKind string
+
+const (
+	ErrorKindInvalid         ErrorKind = "invalid"
+	ErrorKindUnauthorized    ErrorKind = "unauthorized"
+	ErrorKindForbidden       ErrorKind = "forbidden"
+	ErrorKindNotFound        ErrorKind = "not_found"
+	ErrorKindConflict        ErrorKind = "conflict"
+	ErrorKindRateLimited     ErrorKind = "rate_limited"
+	ErrorKindPayloadTooLarge ErrorKind = "payload_too_large"
+)
+
+// DomainError is a domain failure with a stable machine-readable code and a
+// classifying kind.
+type DomainError struct {
+	Message string
+	Code    string
+	Kind    ErrorKind
+}
+
+// Error implements error.
+func (e DomainError) Error() string { return e.Message }
+
+// IsErrorCode reports whether err wraps a DomainError with one of codes.
+func IsErrorCode(err error, codes ...string) bool {
+	var domainErr DomainError
+	if !errors.As(err, &domainErr) {
+		return false
+	}
+	for _, code := range codes {
+		if domainErr.Code == code {
+			return true
+		}
+	}
+	return false
+}

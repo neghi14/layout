@@ -1,0 +1,33 @@
+// Package httpx provides the HTTP request context, handler wrapper, and
+// response helpers shared by the server's transports.
+//
+// Wrap constructs a Context from the request and response writer and resolves
+// a returned error into a ResponseEnvelope:
+//
+//   - *http.MaxBytesError -> 413 fail (request_body_too_large)
+//   - validator.ValidationErrors -> 422 fail (validation_failed with fields)
+//   - malformed, empty, or trailing JSON -> 400 fail (invalid_json)
+//   - kernel.DomainError -> status by Kind (400/401/403/404/409/413/429) with
+//     the error's Code and Message
+//   - anything else -> 500 error with a generic message, logged via slog
+//
+// JSON writes payloads as JSend-style success envelopes
+// ({"status":"success","data":...}) and writes a ResponseEnvelope as-is;
+// 204 and 304 responses carry no body. WithRequestID and RequestID manage the
+// X-Request-ID header/context value, and Logger emits structured request logs.
+//
+// Operation, NewOperation, WithQuery, WithPermission and OperationOptions
+// describe REST handlers and map them to oaswrap route options, with default
+// ResponseEnvelope error responses for 400/401/403/422/500. Operation carries
+// validation tags checked by Validate via go-playground/validator;
+// OperationOptions calls it and panics on programmer misconfiguration.
+// Request and query DTOs used with
+// Operation should carry `validate` tags, and handlers should call c.Validate
+// or ParseAndValidate with explicit `if err != nil` checks. Configure the
+// chiopenapi router with option.RequiredPropByValidateTag() so required DTO
+// properties are reflected into the OpenAPI schema.
+//
+// Parameter helpers (PaginationParameters, DateRangeParameters,
+// LimitParameter, CursorPaginationParameters, OffsetLimitParameters) document
+// common query parameters via option.CustomizeOperation.
+package httpx

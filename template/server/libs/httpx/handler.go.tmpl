@@ -1,0 +1,18 @@
+package httpx
+
+import "net/http"
+
+// Handler is an HTTP operation that receives the request context and may
+// return an error for Wrap to resolve.
+type Handler func(c *Context) error
+
+// Wrap adapts a Handler to an http.HandlerFunc, constructing the Context and
+// resolving returned errors into responses.
+func Wrap(handler Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c := New(w, r)
+		if err := handler(c); err != nil {
+			_ = c.Error(err)
+		}
+	}
+}

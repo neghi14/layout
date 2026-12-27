@@ -1,0 +1,26 @@
+// Package module defines the lifecycle contract shared by __PROJECT_NAME__'s modules.
+package module
+
+import (
+	"log/slog"
+
+	"__MODULE_PATH__/server/libs/database"
+	"__MODULE_PATH__/server/libs/shared/events"
+	"__MODULE_PATH__/server/libs/shared/kernel"
+	"__MODULE_PATH__/server/libs/utils"
+)
+
+// Context carries the dependencies shared by all modules.
+type Context struct {
+	Logger     *slog.Logger
+	Database   *database.Pool
+	UnitOfWork kernel.UnitOfWork
+	Clock      utils.Clock
+	Bus        events.Bus
+}
+
+// Module is a bounded-context module wired into the __PROJECT_NAME__ app.
+type Module interface {
+	Name() string
+	Setup(ctx *Context) error
+}

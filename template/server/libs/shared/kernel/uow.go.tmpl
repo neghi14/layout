@@ -1,0 +1,9 @@
+package kernel
+
+import "context"
+
+// UnitOfWork runs fn inside one database transaction so state writes and
+// recorded events commit together.
+type UnitOfWork interface {
+	Do(ctx context.Context, fn func(ctx context.Context) error) error
+}

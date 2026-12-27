@@ -1,0 +1,170 @@
+package httpx
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+
+	"__MODULE_PATH__/server/libs/shared/kernel"
+	"github.com/go-playground/validator/v10"
+)
+
+// Status is the outcome field of a ResponseEnvelope.
+type Status string
+
+const (
+	ERROR   Status = "error"
+	FAIL    Status = "fail"
+	SUCCESS Status = "success"
+)
+
+// ResponseEnvelope is the JSON response shape. Success responses carry their
+// payload in Data; failures use Status, Code, Message and optional Fields.
+type ResponseEnvelope struct {
+	Status  Status            `json:"status"`
+	Data    any               `json:"data,omitempty"`
+	Message string            `json:"message,omitzero"`
+	Code    string            `json:"code,omitzero"`
+	Fields  []ValidationField `json:"fields,omitempty"`
+}
+
+// SuccessEnvelope is the typed JSend success shape used in OpenAPI response
+// schemas, where Data is the operation's output type.
+type SuccessEnvelope[T any] struct {
+	Status Status `json:"status"`
+	Data   T      `json:"data"`
+}
+
+// ValidationField identifies one failed validation rule.
+type ValidationField struct {
+	Field     string `json:"field"`
+	Rule      string `json:"rule"`
+	Parameter string `json:"parameter,omitzero"`
+}
+
+// JSON writes a JSend-style success envelope for ordinary payloads, or writes
+// a ResponseEnvelope as-is. It marshals before writing so a marshal failure can
+// still be resolved by Error, and skips the body for 204/304.
+func (c *Context) JSON(status int, body any) error {
+	if status == http.StatusNoContent || status == http.StatusNotModified {
+		c.response.WriteHeader(status)
+		return nil
+	}
+	var payload any
+	switch body.(type) {
+	case ResponseEnvelope, *ResponseEnvelope:
+		payload = body
+	default:
+		payload = ResponseEnvelope{Status: SUCCESS, Data: body}
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	c.response.Header().Set("Content-Type", "application/json")
+	c.response.WriteHeader(status)
+	_, err = c.response.Write(data)
+	return err
+}
+
+// Error resolves err into a ResponseEnvelope and writes it. Internal errors
+// are logged with the request ID but never leak details to the client.
+func (c *Context) Error(err error) error {
+	status, response := errorResponse(err)
+	if status >= http.StatusInternalServerError {
+		slog.Error("HTTP handler failed",
+			"request_id", RequestID(c.Context()),
+			"method", c.request.Method,
+			"path", c.request.URL.Path,
+			"error", err,
+		)
+	}
+	return c.JSON(status, response)
+}
+
+func errorResponse(err error) (int, ResponseEnvelope) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return http.StatusRequestEntityTooLarge, ResponseEnvelope{
+			Status:  FAIL,
+			Message: "request body is too large",
+			Code:    "request_body_too_large",
+		}
+	}
+	if validationErrors, ok := errors.AsType[validator.ValidationErrors](err); ok {
+		return http.StatusUnprocessableEntity, ResponseEnvelope{
+			Status:  FAIL,
+			Message: "request validation failed",
+			Code:    "validation_failed",
+			Fields:  validationFields(validationErrors),
+		}
+	}
+	if isJSONParseError(err) {
+		return http.StatusBadRequest, ResponseEnvelope{
+			Status:  FAIL,
+			Message: "invalid JSON request body",
+			Code:    "invalid_json",
+		}
+	}
+	var domainErr kernel.DomainError
+	if errors.As(err, &domainErr) {
+		if status, ok := domainErrorStatus(domainErr.Kind); ok {
+			return status, ResponseEnvelope{
+				Status:  FAIL,
+				Message: domainErr.Message,
+				Code:    domainErr.Code,
+			}
+		}
+	}
+	return http.StatusInternalServerError, ResponseEnvelope{
+		Status:  ERROR,
+		Message: http.StatusText(http.StatusInternalServerError),
+	}
+}
+
+func validationFields(validationErrors validator.ValidationErrors) []ValidationField {
+	fields := make([]ValidationField, 0, len(validationErrors))
+	for _, validationError := range validationErrors {
+		fields = append(fields, ValidationField{
+			Field:     validationError.Field(),
+			Rule:      validationError.Tag(),
+			Parameter: validationError.Param(),
+		})
+	}
+	return fields
+}
+
+func isJSONParseError(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, errMultipleJSONValues) {
+		return true
+	}
+	if _, ok := errors.AsType[*json.SyntaxError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
+		return true
+	}
+	return false
+}
+
+func domainErrorStatus(kind kernel.ErrorKind) (int, bool) {
+	switch kind {
+	case kernel.ErrorKindInvalid:
+		return http.StatusBadRequest, true
+	case kernel.ErrorKindUnauthorized:
+		return http.StatusUnauthorized, true
+	case kernel.ErrorKindForbidden:
+		return http.StatusForbidden, true
+	case kernel.ErrorKindNotFound:
+		return http.StatusNotFound, true
+	case kernel.ErrorKindConflict:
+		return http.StatusConflict, true
+	case kernel.ErrorKindRateLimited:
+		return http.StatusTooManyRequests, true
+	case kernel.ErrorKindPayloadTooLarge:
+		return http.StatusRequestEntityTooLarge, true
+	default:
+		return 0, false
+	}
+}

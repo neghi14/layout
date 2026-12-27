@@ -1,0 +1,50 @@
+// Command specgen writes the console and public API OpenAPI schemas to the
+// repository resources directory.
+package main
+
+import (
+	"flag"
+	"log/slog"
+	"os"
+
+	"github.com/oaswrap/spec/adapter/chiopenapi"
+{{- if .API}}
+
+	apirouter "{{.ModulePath}}/server/apps/{{.App}}/cmd/api/router"
+{{- end}}
+
+	consolerouter "{{.ModulePath}}/server/apps/{{.App}}/cmd/console/router"
+	"{{.ModulePath}}/server/apps/{{.App}}/internal/bootstrap"
+)
+
+func main() {
+	consoleOut := flag.String("console-out", "../../../resources/openapi/console.yaml", "output path for the console OpenAPI schema")
+{{- if .API}}
+	apiOut := flag.String("api-out", "../../../resources/openapi/api.yaml", "output path for the public API OpenAPI schema")
+{{- end}}
+	flag.Parse()
+
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	caps := &bootstrap.Capabilities{}
+	writeSpec(logger, "console", consolerouter.New(caps, nil, logger), *consoleOut)
+{{- if .API}}
+	writeSpec(logger, "api", apirouter.New(caps, nil, logger), *apiOut)
+{{- end}}
+}
+
+func writeSpec(logger *slog.Logger, name string, router chiopenapi.Router, out string) {
+	gen, ok := router.(chiopenapi.Generator)
+	if !ok {
+		logger.Error("router does not expose an OpenAPI generator", "spec", name)
+		os.Exit(1)
+	}
+	if err := gen.Validate(); err != nil {
+		logger.Error("OpenAPI schema is invalid", "spec", name, "error", err)
+		os.Exit(1)
+	}
+	if err := gen.WriteSchemaTo(out); err != nil {
+		logger.Error("write OpenAPI schema", "spec", name, "path", out, "error", err)
+		os.Exit(1)
+	}
+	logger.Info("wrote OpenAPI schema", "spec", name, "path", out)
+}

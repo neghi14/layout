@@ -1,0 +1,59 @@
+# {{.ProjectName}} — Technical Document
+
+Baseline arrangement produced by `$project-init` (`layout init`).
+
+## Server layout
+
+- `server/apps/{{.App}}/` — single application Go module with
+  `cmd/{console,runtime,specgen}`{{if .API}}, `cmd/api`{{end}}{{if .SeedAdmin}}, `cmd/seedadmin`{{end}};
+  process config in `config/`; module composition and `Capabilities` in
+  `internal/bootstrap/`.
+- `server/apps/{{.App}}/modules/<context>/<module>/` — bounded-context modules
+  (packages of the app module, not separate Go modules). Each has `module.go`,
+  `config/`, `contracts/{service,dto,events}/`, and
+  `internal/{domain,application/{dto,ports,usecase},adapter}/`.
+- `server/libs/` — shared infrastructure only (`database`, `httpx`, `session`,
+  `shared`, `utils`). Each lib is its own Go module listed in `server/go.work`.
+- `docs/CONTEXT_MAP.MD` — context and module map.
+- `docs/DOMAIN_MODEL.md` — aggregates, entities, value objects, errors, domain
+  and integration events, capabilities and state models (`$domain-modeling`).
+
+Modules expose capabilities only through `contracts/`; cross-module
+communication uses contracts and integration events. Domain events stay inside
+their module.
+
+## Configuration
+
+Every environment variable is prefixed with `{{.EnvPrefix}}` (derived from the
+app name). Process config lives in `server/apps/{{.App}}/config/` and embeds each
+module's `config.Config`; module variables use `{{.EnvPrefix}}<MODULE>_*`.
+
+## Database: goose + sqlc
+
+- **Migrations** — goose files under `server/resources/migrations/<context>/`
+  {{- if .Contexts}} ({{range $i, $ctx := .Contexts}}{{if $i}}, {{end}}`{{$ctx}}`{{end}}){{end}},
+  numbered from `00001`, with one version table per context:
+  {{range $i, $ctx := .Contexts}}{{if $i}}, {{end}}`{{$ctx}}_migrations`{{end}}.
+- **Queries** — sqlc source files under
+  `server/resources/queries/<context>/<module>/`.
+- **Generated code** — `server/sqlc.yaml` with one block per module, generated
+  into `modules/<context>/<module>/internal/adapter/postgres/queries`.
+- **Apply migrations** — `mise run migrate` using `{{.EnvPrefix}}DATABASE_URL`.
+- **Regenerate queries** — `mise run sqlc`.
+
+## Web
+
+- `web/` — reserved for the pnpm workspace (`apps/*`, `packages/*`).
+- `web/packages/api` — generated console API client when the workspace is added.
+
+## Generated artifacts
+
+- OpenAPI schemas: `resources/openapi/console.yaml`{{if .API}} and
+  `resources/openapi/api.yaml`{{end}} (written by `mise run specgen`).
+- SQLC query packages under each module's `internal/adapter/postgres/queries`.
+{{- if .SDKGo}}
+- Go SDK skeleton under `sdk/go/`.
+{{- end}}
+{{- if .SDKTS}}
+- TypeScript SDK skeleton under `sdk/ts/`.
+{{- end}}

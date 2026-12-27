@@ -1,0 +1,71 @@
+package session
+
+import (
+	"context"
+	"net/http"
+)
+
+// WorkspacePrincipal is a user's resolved membership and app access in a workspace.
+type WorkspacePrincipal struct {
+	WorkspaceID  string
+	UserID       string
+	IdentityID   string
+	MemberID     string
+	RoleName     string
+	AllApps      bool
+	AppIDs       []string
+	Capabilities []string
+}
+
+func (p *WorkspacePrincipal) ID() string { return p.WorkspaceID }
+
+// WorkspaceResolver resolves a user's membership in a workspace.
+type WorkspaceResolver interface {
+	ResolveWorkspace(ctx context.Context, workspaceID string, user UserPrincipal) (WorkspacePrincipal, error)
+}
+
+// WorkspaceAuthorizer authorizes workspace-scoped requests using the user
+// principal already on the request context.
+type WorkspaceAuthorizer struct {
+	resolver WorkspaceResolver
+}
+
+func NewWorkspaceAuthorizer(resolver WorkspaceResolver) *WorkspaceAuthorizer {
+	return &WorkspaceAuthorizer{resolver: resolver}
+}
+
+func (a *WorkspaceAuthorizer) Authorize(req *http.Request) (Principal, error) {
+	if a == nil || a.resolver == nil || req == nil {
+		return nil, ErrAuthenticationRequired
+	}
+	user, ok := UserPrincipalFromContext(req.Context())
+	if !ok {
+		return nil, ErrAuthenticationRequired
+	}
+	workspaceID := req.PathValue("workspaceId")
+	if workspaceID == "" {
+		workspaceID = req.Header.Get("X-Workspace-Id")
+	}
+	if workspaceID == "" {
+		// Collection routes such as GET/POST /workspaces are user-scoped.
+		return user, nil
+	}
+	principal, err := a.resolver.ResolveWorkspace(req.Context(), workspaceID, *user)
+	if err != nil {
+		return nil, err
+	}
+	if principal.WorkspaceID == "" || principal.MemberID == "" {
+		return nil, ErrAuthenticationRequired
+	}
+	return &principal, nil
+}
+
+// WorkspacePrincipalFromContext returns the workspace principal on ctx, if present.
+func WorkspacePrincipalFromContext(ctx context.Context) (*WorkspacePrincipal, bool) {
+	principal, ok := PrincipalFromContext(ctx)
+	if !ok {
+		return nil, false
+	}
+	p, ok := principal.(*WorkspacePrincipal)
+	return p, ok && p != nil
+}

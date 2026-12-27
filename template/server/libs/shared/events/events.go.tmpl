@@ -1,0 +1,68 @@
+// Package events defines the shared event-dispatch, integration-envelope and
+// outbox contracts used by module usecases and runtime workers.
+package events
+
+import (
+	"context"
+	"time"
+
+	"__MODULE_PATH__/server/libs/shared/kernel"
+)
+
+// EventDispatcher publishes domain events recorded by aggregates.
+type EventDispatcher interface {
+	Dispatch(ctx context.Context, events ...kernel.DomainEvent) error
+}
+
+type (
+	// Publisher sends an event envelope.
+	Publisher interface {
+		Publish(ctx context.Context, envelope EventEnvelope) error
+	}
+
+	// Subscriber registers a handler for an integration event.
+	Subscriber interface {
+		Subscribe(event kernel.IntegrationEvent, handler Handler) error
+	}
+
+	// AllSubscriber consumes every integration event on one durable consumer.
+	AllSubscriber interface {
+		SubscribeAll(consumer string, handler Handler) error
+	}
+
+	// Bus publishes and subscribes to integration events.
+	Bus interface {
+		Publisher
+		Subscriber
+		Close()
+	}
+
+	// Handler processes one integration event envelope.
+	Handler func(ctx context.Context, envelope EventEnvelope) error
+
+	// Subscription binds an integration event to its handler.
+	Subscription struct {
+		Event   kernel.IntegrationEvent
+		Handler Handler
+	}
+
+	// AllSubscription binds one durable consumer to every integration event.
+	AllSubscription struct {
+		Consumer string
+		Handler  Handler
+	}
+
+	// Facade groups the event subscriptions a module exposes.
+	Facade struct {
+		Subscriptions []Subscription
+		All           []AllSubscription
+	}
+
+	// EventEnvelope is the runtime representation of a durable outbox event.
+	EventEnvelope struct {
+		ID         string         `json:"id"`
+		Type       string         `json:"type"`
+		OccurredAt time.Time      `json:"occurred_at"`
+		Payload    map[string]any `json:"payload"`
+	}
+)

@@ -1,0 +1,69 @@
+package httpx
+
+import (
+	"strings"
+	"unicode"
+
+	"github.com/oaswrap/spec/option"
+)
+
+// OperationOptions validates an Operation and maps it to oaswrap route
+// options, including default ResponseEnvelope error responses (400, 401, 403,
+// 422 and 500). Misconfiguration panics at route registration.
+func OperationOptions(op Operation) []option.OperationOption {
+	if err := op.Validate(); err != nil {
+		panic(err)
+	}
+	opts := []option.OperationOption{
+		option.Summary(op.Summary),
+		option.OperationID(operationID(op.Summary)),
+	}
+	if len(op.Tags) > 0 {
+		opts = append(opts, option.Tags(op.Tags...))
+	}
+	if op.Query != nil {
+		opts = append(opts, option.Request(op.Query))
+	}
+	if op.Request != nil {
+		requestOpts := []option.ContentOption{option.ContentRequired(true)}
+		if op.RequestContentType != "" {
+			requestOpts = append(requestOpts, option.ContentType(op.RequestContentType))
+		}
+		opts = append(opts, option.Request(op.Request, requestOpts...))
+	}
+	switch {
+	case op.Response != nil && op.ContentType != "":
+		opts = append(opts, option.Response(op.Status, op.Response, option.ContentType(op.ContentType)))
+	case op.Response != nil:
+		opts = append(opts, option.Response(op.Status, op.Response))
+	default:
+		description := "No Content"
+		if op.Status >= 300 && op.Status < 400 {
+			description = "Redirect"
+		}
+		opts = append(opts, option.Response(op.Status, nil, option.ContentDescription(description)))
+	}
+	opts = append(opts,
+		option.Response(400, new(ResponseEnvelope)),
+		option.Response(401, new(ResponseEnvelope)),
+		option.Response(403, new(ResponseEnvelope)),
+		option.Response(422, new(ResponseEnvelope)),
+		option.Response(500, new(ResponseEnvelope)),
+	)
+	return opts
+}
+
+func operationID(summary string) string {
+	words := strings.FieldsFunc(summary, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	if len(words) == 0 {
+		return "operation"
+	}
+	out := strings.ToLower(words[0])
+	for _, word := range words[1:] {
+		lower := strings.ToLower(word)
+		out += strings.ToUpper(lower[:1]) + lower[1:]
+	}
+	return out
+}

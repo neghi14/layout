@@ -1,0 +1,21 @@
+// Command seedadmin is the one-off bootstrap command for the first admin.
+// It is a placeholder: parse configuration and add the first-admin seed here.
+package main
+
+import (
+	"log/slog"
+	"os"
+
+	"__MODULE_PATH__/server/apps/__APP__/config"
+)
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
+	if _, err := config.Parse(); err != nil {
+		logger.Error("invalid configuration", "error", err)
+		os.Exit(1)
+	}
+	logger.Info("seedadmin placeholder: add first-admin seeding here")
+}

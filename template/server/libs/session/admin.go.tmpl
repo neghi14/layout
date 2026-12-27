@@ -1,0 +1,61 @@
+package session
+
+import (
+	"context"
+	"net/http"
+)
+
+// AdminPrincipal is the authenticated platform operator resolved from a session token.
+type AdminPrincipal struct {
+	AdminID      string
+	IdentityID   string
+	SessionID    string
+	Email        string
+	Name         string
+	Role         string
+	Capabilities []string
+}
+
+func (p *AdminPrincipal) ID() string { return p.AdminID }
+
+// AdminResolver resolves a session token into an admin principal.
+type AdminResolver interface {
+	ResolveAdmin(ctx context.Context, token string) (AdminPrincipal, error)
+}
+
+// AdminAuthorizer authorizes requests carrying an admin session bearer token.
+type AdminAuthorizer struct {
+	resolver AdminResolver
+}
+
+func NewAdminAuthorizer(resolver AdminResolver) *AdminAuthorizer {
+	return &AdminAuthorizer{resolver: resolver}
+}
+
+func (a *AdminAuthorizer) Authorize(req *http.Request) (Principal, error) {
+	if a == nil || a.resolver == nil || req == nil {
+		return nil, ErrAuthenticationRequired
+	}
+	token, err := BearerToken(req)
+	if err != nil {
+		return nil, err
+	}
+	principal, err := a.resolver.ResolveAdmin(req.Context(), token)
+	if err != nil {
+		return nil, err
+	}
+	if principal.AdminID == "" {
+		return nil, ErrAuthenticationRequired
+	}
+	return &principal, nil
+}
+
+// AdminPrincipalFromContext returns the admin principal on ctx, if present.
+func AdminPrincipalFromContext(ctx context.Context) (*AdminPrincipal, bool) {
+	principal, ok := PrincipalFromContext(ctx)
+	if !ok {
+		return nil, false
+	}
+	p, ok := principal.(*AdminPrincipal)
+	return p, ok && p != nil
+}

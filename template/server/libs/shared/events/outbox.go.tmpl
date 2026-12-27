@@ -1,0 +1,28 @@
+package events
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
+
+// Outbox is a durable event written in the same transaction as the state change
+// that produced it, for asynchronous processing by runtime workers.
+type Outbox struct {
+	ID            string
+	EventName     string
+	Payload       json.RawMessage
+	OccurredAt    time.Time
+	CreatedAt     time.Time
+	ProcessedAt   time.Time
+	Attempts      int
+	NextAttemptAt time.Time
+}
+
+// OutboxRepository persists durable outbox entries and tracks their processing state.
+type OutboxRepository interface {
+	Save(ctx context.Context, entries ...Outbox) error
+	Pending(ctx context.Context, limit int) ([]Outbox, error)
+	MarkProcessed(ctx context.Context, id string, processedAt time.Time) error
+	MarkFailed(ctx context.Context, id string, nextAttemptAt time.Time) error
+}

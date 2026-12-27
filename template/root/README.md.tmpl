@@ -1,0 +1,54 @@
+# __PROJECT_NAME__
+
+__PROJECT_NAME__ is a Go multi-module server workspace with bounded-context
+modules under `server/apps/__APP__/modules/<context>/<module>/`.
+
+## Setup
+
+### Prerequisites
+
+- [mise](https://mise.jdx.dev) (installs the pinned Go, Node.js, pnpm and Goose versions)
+- PostgreSQL
+- Docker (optional, for local PostgreSQL)
+
+```bash
+mise install
+cp .env.example .env
+```
+
+### Database migrations
+
+Add goose migrations under `server/resources/migrations/<context>/` and apply
+them with:
+
+```bash
+mise run migrate
+```
+
+### Run
+
+```bash
+mise run dev
+```
+
+| Service | URL |
+| --- | --- |
+| Console API | http://localhost:8080 |
+{{- if .API}}
+| Public API | http://localhost:8082 |
+{{- end}}
+
+Individual entrypoints: `mise run console`, `mise run runtime`{{if .API}}, `mise run api`{{end}}.
+Generate OpenAPI schemas with `mise run specgen`.
+
+## Layout
+
+- `server/apps/__APP__/cmd/` — entrypoints (`console`, `runtime`, `specgen`{{if .API}}, `api`{{end}}{{if .SeedAdmin}}, `seedadmin`{{end}})
+- `server/apps/__APP__/modules/<context>/<module>/` — bounded-context modules
+- `server/libs/` — shared infrastructure only
+- `server/resources/migrations/<context>/` — goose migrations (one version table per context)
+- `server/resources/queries/<context>/<module>/` — sqlc queries
+- `resources/openapi/` — generated OpenAPI schemas
+- `docs/` — product, technical, context and design documents
+
+Next: run `$bootstrapper` to fill `docs/` and `$domain-modeling` for `CONTEXT.md`.

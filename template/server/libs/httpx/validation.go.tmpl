@@ -1,0 +1,41 @@
+package httpx
+
+import (
+	"reflect"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
+)
+
+var validate = validator.New()
+
+func init() {
+	validate.RegisterTagNameFunc(func(field reflect.StructField) string {
+		name := field.Tag.Get("json")
+		if name == "" || name == "-" {
+			return field.Name
+		}
+		return name
+	})
+	if err := validate.RegisterValidation("regexp", func(fl validator.FieldLevel) bool {
+		expression, err := regexp.Compile(fl.Param())
+		return err == nil && expression.MatchString(fl.Field().String())
+	}); err != nil {
+		panic(err)
+	}
+}
+
+// Validate checks dst against its validate tags, reporting json tag names in
+// ValidationErrors so Error can return field-level details (422).
+func (c *Context) Validate(dst any) error {
+	return validate.StructCtx(c.Context(), dst)
+}
+
+// ParseAndValidate decodes a single JSON request body into target and then
+// validates it with v.
+func ParseAndValidate(c *Context, v *validator.Validate, target any) error {
+	if err := c.ParseJSON(target); err != nil {
+		return err
+	}
+	return v.StructCtx(c.Context(), target)
+}

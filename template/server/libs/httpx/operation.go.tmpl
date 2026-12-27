@@ -1,0 +1,48 @@
+package httpx
+
+import "fmt"
+
+// Operation describes a REST handler together with the request and success
+// response schemas used to document it.
+//
+// Request, Query and Response DTOs should carry `validate` tags so chiopenapi
+// can mark required properties with option.RequiredPropByValidateTag();
+// handlers must call c.Validate or ParseAndValidate and check the returned
+// error explicitly.
+type Operation struct {
+	Handler            Handler  `validate:"required"`
+	Summary            string   `validate:"required"`
+	Tags               []string `validate:"omitempty,dive,required"`
+	Request            any      `validate:"-"`
+	Query              any      `validate:"-"`
+	RequestContentType string   `validate:"omitempty,excluded_without=Request"`
+	Status             int      `validate:"required,min=100,max=599"`
+	Response           any      `validate:"-"`
+	ContentType        string   `validate:"omitempty,excluded_without=Response"`
+	Permission         string   `validate:"omitempty"`
+}
+
+func NewOperation(handler Handler, summary string, request any, status int, response any, tags ...string) Operation {
+	return Operation{Handler: handler, Summary: summary, Tags: tags, Request: request, Status: status, Response: response}
+}
+
+// WithQuery declares the query parameters reflected into the OpenAPI schema.
+func (o Operation) WithQuery(query any) Operation {
+	o.Query = query
+	return o
+}
+
+// WithPermission records the required permission for documentation and tests.
+func (o Operation) WithPermission(permission string) Operation {
+	o.Permission = permission
+	return o
+}
+
+// Validate checks programmer-supplied operation fields against its validation
+// tags so misconfiguration is caught before an OpenAPI spec is generated.
+func (o Operation) Validate() error {
+	if err := validate.Struct(o); err != nil {
+		return fmt.Errorf("invalid httpx operation: %w", err)
+	}
+	return nil
+}

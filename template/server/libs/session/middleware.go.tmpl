@@ -1,0 +1,26 @@
+package session
+
+import (
+	"net/http"
+
+	"__MODULE_PATH__/server/libs/httpx"
+)
+
+// Middleware authorizes each request and attaches the resolved principal to
+// the request context, or writes the authorization error response.
+func Middleware(authorizer Authorizer) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if authorizer == nil {
+				_ = httpx.New(w, r).Error(ErrAuthenticationRequired)
+				return
+			}
+			principal, err := authorizer.Authorize(r)
+			if err != nil {
+				_ = httpx.New(w, r).Error(err)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), principal)))
+		})
+	}
+}

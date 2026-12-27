@@ -1,0 +1,59 @@
+package session
+
+import (
+	"context"
+	"net/http"
+)
+
+// UserPrincipal is the authenticated console user resolved from a session token.
+type UserPrincipal struct {
+	UserID     string
+	IdentityID string
+	SessionID  string
+	Email      string
+	Name       string
+}
+
+func (p *UserPrincipal) ID() string { return p.UserID }
+
+// UserResolver resolves a session token into a user principal.
+type UserResolver interface {
+	ResolveUser(ctx context.Context, token string) (UserPrincipal, error)
+}
+
+// UserAuthorizer authorizes requests carrying a user session bearer token.
+type UserAuthorizer struct {
+	resolver UserResolver
+}
+
+func NewUserAuthorizer(resolver UserResolver) *UserAuthorizer {
+	return &UserAuthorizer{resolver: resolver}
+}
+
+func (a *UserAuthorizer) Authorize(req *http.Request) (Principal, error) {
+	if a == nil || a.resolver == nil || req == nil {
+		return nil, ErrAuthenticationRequired
+	}
+	token, err := BearerToken(req)
+	if err != nil {
+		return nil, err
+	}
+	principal, err := a.resolver.ResolveUser(req.Context(), token)
+	if err != nil {
+		return nil, err
+	}
+	if principal.UserID == "" {
+		return nil, ErrAuthenticationRequired
+	}
+	return &principal, nil
+}
+
+// UserPrincipalFromContext returns the user principal on ctx, if present.
+func UserPrincipalFromContext(ctx context.Context) (*UserPrincipal, bool) {
+	principal, ok := PrincipalFromContext(ctx)
+	if !ok {
+		return nil, false
+	}
+	p, ok := principal.(*UserPrincipal)
+	return p, ok && p != nil
+}

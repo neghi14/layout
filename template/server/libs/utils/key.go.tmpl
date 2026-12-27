@@ -1,0 +1,20 @@
+package utils
+
+import (
+	"crypto/sha256"
+
+	gonanoid "github.com/matoous/go-nanoid/v2"
+)
+
+const keyAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+// NewKey returns a lowercase alphanumeric key of the given size.
+func NewKey(size int) string {
+	return gonanoid.MustGenerate(keyAlphabet, size)
+}
+
+// DeriveKey derives a 32-byte key from a domain-separation label and material.
+func DeriveKey(label string, material []byte) []byte {
+	sum := sha256.Sum256(append([]byte(label), material...))
+	return sum[:]
+}

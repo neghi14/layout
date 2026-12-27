@@ -1,0 +1,14 @@
+// Package session defines the authenticated principal and request authorizer
+// contract shared by the server's transports.
+//
+// Concrete principals cover console users (UserPrincipal), platform operators
+// (AdminPrincipal), workspace memberships (WorkspacePrincipal) and public API
+// keys (AppPrincipal). Each has an Authorizer that resolves it from a request —
+// bearer token for user, admin and app sessions, or the context user plus
+// workspace path/header for workspace membership — and a typed
+// *PrincipalFromContext helper. Middleware runs an Authorizer, writes its error
+// through httpx and attaches the resolved principal with WithPrincipal.
+// Handlers read it with PrincipalFromContext, PrincipalID or RequirePrincipal;
+// the last returns ErrAuthenticationRequired when no principal with a non-empty
+// ID is present.
+package session

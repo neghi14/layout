@@ -1,0 +1,28 @@
+package kernel
+
+// Transition is one edge of a state machine: applying Event while in From
+// moves the state machine to To.
+type Transition[S comparable] struct {
+	To    S
+	From  S
+	Event string
+}
+
+// StateMachine is the set of transitions for a stateful domain object.
+type StateMachine[S comparable] []Transition[S]
+
+// NewStateMachine builds a state machine from its transition table.
+func NewStateMachine[S comparable](transitions ...Transition[S]) StateMachine[S] {
+	return StateMachine[S](transitions)
+}
+
+// Transition returns the next state for from after event, if that edge exists.
+func (m StateMachine[S]) Transition(from S, event string) (S, bool) {
+	for _, t := range m {
+		if t.From == from && t.Event == event {
+			return t.To, true
+		}
+	}
+	var zero S
+	return zero, false
+}

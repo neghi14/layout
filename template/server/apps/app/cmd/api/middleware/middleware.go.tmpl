@@ -1,0 +1,19 @@
+// Package middleware installs the HTTP middleware chain used by the public API
+// transport.
+package middleware
+
+import (
+	"log/slog"
+
+	"github.com/go-chi/chi/v5"
+	chimw "github.com/go-chi/chi/v5/middleware"
+
+	"__MODULE_PATH__/server/libs/httpx"
+)
+
+// Use installs panic recovery, request IDs and structured request logging.
+func Use(r chi.Router, logger *slog.Logger) {
+	r.Use(chimw.Recoverer)
+	r.Use(httpx.WithRequestID)
+	r.Use(httpx.Logger(logger))
+}

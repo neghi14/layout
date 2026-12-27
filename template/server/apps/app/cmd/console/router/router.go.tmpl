@@ -1,0 +1,36 @@
+// Package router builds the console transport's HTTP routes. Handlers consume
+// module contracts through bootstrap.Capabilities and translate them to HTTP.
+package router
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/oaswrap/spec/adapter/chiopenapi"
+	"github.com/oaswrap/spec/option"
+
+	"__MODULE_PATH__/server/apps/__APP__/cmd/console/middleware"
+	"__MODULE_PATH__/server/apps/__APP__/internal/bootstrap"
+)
+
+// Pinger is the database dependency the readiness route needs.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// New builds the console router and its OpenAPI specification.
+func New(caps *bootstrap.Capabilities, p Pinger, logger *slog.Logger) chiopenapi.Router {
+	chiRouter := chi.NewRouter()
+	middleware.Use(chiRouter, logger)
+
+	r := chiopenapi.NewRouter(chiRouter,
+		option.WithTitle("__PROJECT_NAME__ Console API"),
+		option.WithVersion("1.0.0"),
+		option.WithDescription("First-party __PROJECT_NAME__ console API"),
+		option.WithReflectorConfig(option.RequiredPropByValidateTag()),
+	)
+
+	Health(r, p)
+	return r
+}
