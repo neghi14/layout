@@ -22,5 +22,8 @@
 {{- if .API}}
 - `cmd/api` — public API.
 {{- end}}
+{{- if .MCP}}
+- `cmd/mcp` — MCP server transport consuming module contracts.
+{{- end}}
 - `cmd/runtime` — background workers and integration-event consumers.
 - `cmd/specgen` — writes OpenAPI schemas into `resources/openapi/`.

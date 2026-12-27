@@ -46,6 +46,13 @@ description = "Run the public API on :8082"
 run = "cd server/apps/{{.App}} && air --tmp_dir ./tmp/api --build.cmd 'go build -o ./tmp/api/main ./cmd/api' --build.bin './tmp/api/main' --build.include_ext go --misc.clean_on_exit true"
 {{- end}}
 
+{{- if .MCP}}
+
+[tasks.mcp]
+description = "Run the MCP server on :8081"
+run = "cd server/apps/{{.App}} && air --tmp_dir ./tmp/mcp --build.cmd 'go build -o ./tmp/mcp/main ./cmd/mcp' --build.bin './tmp/mcp/main' --build.include_ext go --misc.clean_on_exit true"
+{{- end}}
+
 [tasks.dev]
-description = "Run runtime and console{{if .API}} and api{{end}} together"
-run = "mise run -j {{if .API}}3{{else}}2{{end}} runtime ::: console{{if .API}} ::: api{{end}}"
+description = "Run runtime and console{{if .API}}, api{{end}}{{if .MCP}}, mcp{{end}} together"
+run = "mise run -j {{.DevCount}} runtime ::: console{{if .API}} ::: api{{end}}{{if .MCP}} ::: mcp{{end}}"

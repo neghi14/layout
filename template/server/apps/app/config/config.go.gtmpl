@@ -21,6 +21,9 @@ type Config struct {
 {{- if .API}}
 	APIAddr     string `env:"{{.EnvPrefix}}API_ADDR" env-default:":8082" validate:"required"`
 {{- end}}
+{{- if .MCP}}
+	MCPAddr     string `env:"{{.EnvPrefix}}MCP_ADDR" env-default:":8081" validate:"required"`
+{{- end}}
 	DatabaseURL string `env:"{{.EnvPrefix}}DATABASE_URL" env-default:"postgres://app:app@localhost:5432/app?sslmode=disable" validate:"required,url"`
 	Env         string `env:"{{.EnvPrefix}}ENV" env-default:"dev" validate:"required"`
 {{- range .Modules}}

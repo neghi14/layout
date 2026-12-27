@@ -5,15 +5,16 @@ Baseline arrangement produced by `$project-init` (`layout init`).
 ## Server layout
 
 - `server/apps/{{.App}}/` — single application Go module with
-  `cmd/{console,runtime,specgen}`{{if .API}}, `cmd/api`{{end}}{{if .SeedAdmin}}, `cmd/seedadmin`{{end}};
+  `cmd/{console,runtime,specgen}`{{if .API}}, `cmd/api`{{end}}{{if .MCP}}, `cmd/mcp`{{end}}{{if .SeedAdmin}}, `cmd/seedadmin`{{end}};
   process config in `config/`; module composition and `Capabilities` in
   `internal/bootstrap/`.
 - `server/apps/{{.App}}/modules/<context>/<module>/` — bounded-context modules
   (packages of the app module, not separate Go modules). Each has `module.go`,
   `config/`, `contracts/{service,dto,events}/`, and
   `internal/{domain,application/{dto,ports,usecase},adapter}/`.
-- `server/libs/` — shared infrastructure only (`database`, `httpx`, `session`,
-  `shared`, `utils`). Each lib is its own Go module listed in `server/go.work`.
+- `server/libs/` — shared infrastructure only (`database`, `httpx`{{if .MCP}}, `mcpx`{{end}},
+  `session`, `shared`, `utils`). Each lib is its own Go module listed in
+  `server/go.work`.
 - `docs/CONTEXT_MAP.MD` — context and module map.
 - `docs/DOMAIN_MODEL.md` — aggregates, entities, value objects, errors, domain
   and integration events, capabilities and state models (`$domain-modeling`).

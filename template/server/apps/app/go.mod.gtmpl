@@ -12,6 +12,10 @@ require (
 	github.com/ilyakaznacheev/cleanenv v1.5.0
 	github.com/oaswrap/spec v0.5.2
 	github.com/oaswrap/spec/adapter/chiopenapi v0.5.2
+{{- if .MCP }}
+	__MODULE_PATH__/server/libs/mcpx v0.0.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
+{{- end }}
 )
 
 require (
@@ -34,11 +38,23 @@ require (
 	golang.org/x/text v0.42.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	olympos.io/encoding/edn v0.0.0-20201019073823-d3554ca0b0a3 // indirect
+{{- if .MCP }}
+	github.com/google/jsonschema-go v0.4.3 // indirect
+	github.com/segmentio/asm v1.1.3 // indirect
+	github.com/segmentio/encoding v0.5.4 // indirect
+	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
+	golang.org/x/oauth2 v0.35.0 // indirect
+	golang.org/x/time v0.15.0 // indirect
+	google.golang.org/protobuf v1.36.11 // indirect
+{{- end }}
 )
 
 replace (
 	__MODULE_PATH__/server/libs/database => ../../libs/database
 	__MODULE_PATH__/server/libs/httpx => ../../libs/httpx
+{{- if .MCP }}
+	__MODULE_PATH__/server/libs/mcpx => ../../libs/mcpx
+{{- end }}
 	__MODULE_PATH__/server/libs/shared => ../../libs/shared
 	__MODULE_PATH__/server/libs/utils => ../../libs/utils
 )

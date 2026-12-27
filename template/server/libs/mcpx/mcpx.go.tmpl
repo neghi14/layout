@@ -1,0 +1,141 @@
+// Package mcpx provides small typed helpers over the MCP Go SDK.
+package mcpx
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"__MODULE_PATH__/server/libs/shared/kernel"
+)
+
+type Tool struct {
+	register func(*mcp.Server)
+}
+
+// NewTool wraps a typed tool handler so it can be registered on an MCP server.
+func NewTool[In, Out any](name, description string, h mcp.ToolHandlerFor[In, Out]) Tool {
+	return Tool{register: func(s *mcp.Server) {
+		wrapped := func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+			res, out, err := h(ctx, req, in)
+			if err != nil {
+				return res, out, safeError(err)
+			}
+			return res, out, nil
+		}
+		mcp.AddTool(s, &mcp.Tool{Name: name, Description: description}, wrapped)
+	}}
+}
+
+func (t Tool) Register(s *mcp.Server) { t.register(s) }
+
+type Resource struct {
+	register func(*mcp.Server)
+}
+
+// NewResourceTemplate wraps a resource template handler so it can be registered on an MCP server.
+func NewResourceTemplate(name, description, uriTemplate, mimeType string, h mcp.ResourceHandler) Resource {
+	return Resource{register: func(s *mcp.Server) {
+		wrapped := func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			res, err := h(ctx, req)
+			if err != nil {
+				return nil, safeError(err)
+			}
+			return res, nil
+		}
+		s.AddResourceTemplate(&mcp.ResourceTemplate{
+			Name:        name,
+			Description: description,
+			URITemplate: uriTemplate,
+			MIMEType:    mimeType,
+		}, wrapped)
+	}}
+}
+
+func (r Resource) Register(s *mcp.Server) { r.register(s) }
+
+// safeError preserves structured MCP and domain errors; internal errors are
+// logged server-side and replaced with a generic message.
+func safeError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var rpcErr *jsonrpc.Error
+	if errors.As(err, &rpcErr) {
+		return err
+	}
+	var domainErr kernel.DomainError
+	if errors.As(err, &domainErr) {
+		return domainErr
+	}
+	slog.Error("mcp request failed", "error", err)
+	return errors.New("internal error")
+}
+
+// JSONResource marshals v as a JSON resource content block.
+func JSONResource(uri string, v any) (*mcp.ReadResourceResult, error) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	return &mcp.ReadResourceResult{
+		Contents: []*mcp.ResourceContents{{
+			URI:      uri,
+			MIMEType: "application/json",
+			Text:     string(data),
+		}},
+	}, nil
+}
+
+// NewJSONResourceTemplate registers a resource template whose handler returns a JSON-marshalable value.
+func NewJSONResourceTemplate(name, description, uriTemplate string, fn func(ctx context.Context, params map[string]string, rawURI string) (any, error)) Resource {
+	return NewResourceTemplate(name, description, uriTemplate, "application/json",
+		func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			params, ok := MatchParams(uriTemplate, req.Params.URI)
+			if !ok {
+				return nil, mcp.ResourceNotFoundError(req.Params.URI)
+			}
+			value, err := fn(ctx, params, req.Params.URI)
+			if err != nil {
+				return nil, err
+			}
+			return JSONResource(req.Params.URI, value)
+		})
+}
+
+var templateParamPattern = regexp.MustCompile(`\{([A-Za-z0-9_]+)\}`)
+
+// MatchParams extracts template parameters from a resource URI.
+func MatchParams(template, rawURI string) (map[string]string, bool) {
+	var pattern strings.Builder
+	pattern.WriteString("^")
+	names := make([]string, 0)
+	last := 0
+	for _, loc := range templateParamPattern.FindAllStringSubmatchIndex(template, -1) {
+		pattern.WriteString(regexp.QuoteMeta(template[last:loc[0]]))
+		pattern.WriteString(`([^/?#&]+)`)
+		names = append(names, template[loc[0]+1:loc[1]-1])
+		last = loc[1]
+	}
+	pattern.WriteString(regexp.QuoteMeta(template[last:]))
+	matches := regexp.MustCompile(pattern.String()).FindStringSubmatch(rawURI)
+	if matches == nil {
+		return nil, false
+	}
+	params := make(map[string]string, len(names))
+	for i, name := range names {
+		value, err := url.QueryUnescape(matches[i+1])
+		if err != nil {
+			value = matches[i+1]
+		}
+		params[name] = value
+	}
+	return params, true
+}

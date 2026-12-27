@@ -63,6 +63,7 @@ Options:
   --modules LIST       Comma-separated context/module pairs to scaffold under
                        apps/<app>/modules/. Default: core/core.
   --api                Add the optional public API entrypoint (cmd/api).
+  --mcp                Add the optional MCP transport (cmd/mcp) and libs/mcpx.
   --seedadmin          Add the optional first-admin seed command (cmd/seedadmin).
   --sdk LIST           Optional SDK skeletons: none, go, ts, or go,ts. Default: none.
   --skip-verify        Skip the go build/go test check after scaffolding.
@@ -71,7 +72,7 @@ Options:
 Example:
   layout init --dest ../tucked --name "Tucked" \
     --module-path github.com/neghi14/tucked \
-    --modules platform/user,catalog/plans --sdk go,ts
+    --modules platform/user,catalog/plans --mcp --sdk go,ts
 `)
 }
 
@@ -84,6 +85,7 @@ func runInit(args []string, stdout, stderr io.Writer) error {
 	app := fs.String("app", "", "app folder name")
 	modules := fs.String("modules", "core/core", "context/module pairs")
 	api := fs.Bool("api", false, "add cmd/api")
+	mcpFlag := fs.Bool("mcp", false, "add cmd/mcp and libs/mcpx")
 	seedAdmin := fs.Bool("seedadmin", false, "add cmd/seedadmin")
 	sdk := fs.String("sdk", "none", "SDK targets: none, go, ts, go,ts")
 	skipVerify := fs.Bool("skip-verify", false, "skip go build/test verification")
@@ -112,6 +114,7 @@ func runInit(args []string, stdout, stderr io.Writer) error {
 		App:        *app,
 		Modules:    parsedModules,
 		API:        *api,
+		MCP:        *mcpFlag,
 		SeedAdmin:  *seedAdmin,
 		SDKGo:      sdkGo,
 		SDKTS:      sdkTS,

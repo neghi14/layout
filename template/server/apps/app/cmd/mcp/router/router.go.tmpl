@@ -1,0 +1,52 @@
+// Package router builds the MCP transport's routes. Tools and resources are
+// registered on the MCP server with libs/mcpx helpers and consume module
+// contracts through bootstrap.Capabilities.
+package router
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"__MODULE_PATH__/server/apps/__APP__/cmd/mcp/middleware"
+	"__MODULE_PATH__/server/apps/__APP__/internal/bootstrap"
+	"__MODULE_PATH__/server/libs/mcpx"
+)
+
+// New builds the MCP transport router serving Streamable HTTP at /mcp.
+func New(caps *bootstrap.Capabilities, p Pinger, logger *slog.Logger) chi.Router {
+	r := chi.NewRouter()
+	middleware.Use(r, logger)
+	Health(r, p)
+
+	server := newServer(caps)
+	streamable := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
+		return server
+	}, &mcp.StreamableHTTPOptions{Logger: logger})
+	r.Handle("/mcp", streamable)
+	return r
+}
+
+func newServer(caps *bootstrap.Capabilities) *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{
+		Name:    "__PROJECT_NAME__",
+		Version: "1.0.0",
+	}, &mcp.ServerOptions{
+		Instructions: "Use the tools and resources registered on this server.",
+	})
+	mcpx.NewTool[pingInput, pingOutput]("ping", "Check that the MCP server is reachable", ping).Register(server)
+	return server
+}
+
+type pingInput struct{}
+
+type pingOutput struct {
+	Status string `json:"status"`
+}
+
+func ping(_ context.Context, _ *mcp.CallToolRequest, _ pingInput) (*mcp.CallToolResult, pingOutput, error) {
+	return nil, pingOutput{Status: "ok"}, nil
+}

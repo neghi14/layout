@@ -99,8 +99,8 @@ func TestScaffoldDefaults(t *testing.T) {
 	if !strings.Contains(goWork, "./apps/tucked") || !strings.Contains(goWork, "./libs/database") {
 		t.Errorf("go.work missing app/libs:\n%s", goWork)
 	}
-	if strings.Contains(goWork, "modules/") {
-		t.Errorf("go.work must not list modules:\n%s", goWork)
+	if strings.Contains(goWork, "modules/") || strings.Contains(goWork, "libs/mcpx") {
+		t.Errorf("go.work must not list modules or mcpx by default:\n%s", goWork)
 	}
 
 	env := readFile(t, filepath.Join(dest, ".env.example"))
@@ -132,6 +132,7 @@ func TestScaffoldOptionalAndSDKs(t *testing.T) {
 		App:        "tucked",
 		Modules:    []scaffold.Module{{Context: "core", Name: "core"}},
 		API:        true,
+		MCP:        true,
 		SeedAdmin:  true,
 		SDKGo:      true,
 		SDKTS:      true,
@@ -144,6 +145,11 @@ func TestScaffoldOptionalAndSDKs(t *testing.T) {
 	for _, rel := range []string{
 		"server/apps/tucked/cmd/api/main.go",
 		"server/apps/tucked/cmd/api/router/router.go",
+		"server/apps/tucked/cmd/mcp/main.go",
+		"server/apps/tucked/cmd/mcp/middleware/middleware.go",
+		"server/apps/tucked/cmd/mcp/router/router.go",
+		"server/libs/mcpx/mcpx.go",
+		"server/libs/mcpx/go.mod",
 		"server/apps/tucked/cmd/seedadmin/main.go",
 		"sdk/README.md",
 		"sdk/go/go.mod",
@@ -155,18 +161,32 @@ func TestScaffoldOptionalAndSDKs(t *testing.T) {
 			t.Errorf("missing optional file %s", rel)
 		}
 	}
-	if exists(filepath.Join(dest, "server/apps/tucked/cmd/mcp")) {
-		t.Errorf("mcp must not be scaffolded")
+	goWork := readFile(t, filepath.Join(dest, "server/go.work"))
+	if !strings.Contains(goWork, "./libs/mcpx") {
+		t.Errorf("go.work missing mcpx:\n%s", goWork)
 	}
 	env := readFile(t, filepath.Join(dest, ".env.example"))
-	if !strings.Contains(env, "TUCKED_API_ADDR=:8082") {
-		t.Errorf(".env.example missing API_ADDR:\n%s", env)
+	for _, want := range []string{"TUCKED_API_ADDR=:8082", "TUCKED_MCP_ADDR=:8081"} {
+		if !strings.Contains(env, want) {
+			t.Errorf(".env.example missing %s:\n%s", want, env)
+		}
+	}
+	cfg := readFile(t, filepath.Join(dest, "server/apps/tucked/config/config.go"))
+	if !strings.Contains(cfg, `env:"TUCKED_MCP_ADDR"`) {
+		t.Errorf("config missing MCPAddr:\n%s", cfg)
 	}
 	mise := readFile(t, filepath.Join(dest, "mise.toml"))
-	for _, want := range []string{"[tasks.api]", `[tasks."sdk:go"]`, `[tasks."sdk:ts"]`} {
+	for _, want := range []string{"[tasks.api]", "[tasks.mcp]", `[tasks."sdk:go"]`, `[tasks."sdk:ts"]`} {
 		if !strings.Contains(mise, want) {
 			t.Errorf("mise missing %s:\n%s", want, mise)
 		}
+	}
+	if !strings.Contains(mise, "::: mcp") {
+		t.Errorf("mise dev task missing mcp:\n%s", mise)
+	}
+	appGoMod := readFile(t, filepath.Join(dest, "server/apps/tucked/go.mod"))
+	if !strings.Contains(appGoMod, "server/libs/mcpx v0.0.0") || !strings.Contains(appGoMod, "go-sdk") {
+		t.Errorf("app go.mod missing mcpx/MCP SDK:\n%s", appGoMod)
 	}
 	specgen := readFile(t, filepath.Join(dest, "server/apps/tucked/cmd/specgen/main.go"))
 	if !strings.Contains(specgen, "apirouter") || !strings.Contains(specgen, "apiOut") {
@@ -264,7 +284,7 @@ func assertNoTokens(t *testing.T, root string) {
 				t.Errorf("%s contains unresolved token %s", path, token)
 			}
 		}
-		if strings.HasSuffix(path, ".tmpl") {
+		if strings.HasSuffix(path, ".tmpl") || strings.HasSuffix(path, ".gtmpl") {
 			t.Errorf("unexpected template file %s", path)
 		}
 		return nil

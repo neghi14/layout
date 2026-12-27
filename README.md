@@ -37,6 +37,7 @@ layout init --module-path <path> [options]
 | `--app NAME` | App folder under `server/apps/`. Default: project slug. Env variables use its uppercase name as prefix (`tucked` → `TUCKED_*`) |
 | `--modules LIST` | Comma-separated `context/module` pairs. Default: `core/core` |
 | `--api` | Add `cmd/api` (public API entrypoint) |
+| `--mcp` | Add `cmd/mcp` and `server/libs/mcpx` (MCP server over Streamable HTTP at `/mcp`) |
 | `--seedadmin` | Add `cmd/seedadmin` |
 | `--sdk LIST` | Add SDK skeletons: `go`, `ts`, or `go,ts`. Default: `none` |
 | `--skip-verify` | Skip the Go build and test check |
@@ -65,12 +66,12 @@ mise run dev
 
 ## What gets created
 
-- `server/apps/<app>/cmd/`: `console`, `runtime`, `specgen`; plus `api` and
-  `seedadmin` when requested
+- `server/apps/<app>/cmd/`: `console`, `runtime`, `specgen`; plus `api`, `mcp`,
+  and `seedadmin` when requested
 - `server/apps/<app>/modules/<context>/<module>/`: module skeletons with
   `module.go`, `config/`, `contracts/`, and `internal/`
 - `server/libs/`: shared infrastructure modules (`database`, `httpx`,
-  `session`, `shared`, `utils`)
+  `mcpx` with `--mcp`, `session`, `shared`, `utils`)
 - `server/resources/`: migration and query folders per context/module
 - `resources/openapi/`: generated OpenAPI schemas
 - `docs/`: project document stubs

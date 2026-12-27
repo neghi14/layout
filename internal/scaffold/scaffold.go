@@ -34,6 +34,7 @@ type Options struct {
 	App        string
 	Modules    []Module
 	API        bool
+	MCP        bool
 	SeedAdmin  bool
 	SDKGo      bool
 	SDKTS      bool
@@ -109,9 +110,11 @@ type renderData struct {
 	App         string
 	EnvPrefix   string
 	API         bool
+	MCP         bool
 	SeedAdmin   bool
 	SDKGo       bool
 	SDKTS       bool
+	DevCount    int
 	Modules     []moduleView
 	Contexts    []string
 }
@@ -218,7 +221,7 @@ func normalize(opts Options) (Options, renderData, error) {
 	if len(opts.Modules) == 0 {
 		opts.Modules = []Module{{Context: "core", Name: "core"}}
 	}
-	reserved := map[string]bool{"Addr": true, "APIAddr": true, "DatabaseURL": true, "Env": true}
+	reserved := map[string]bool{"Addr": true, "APIAddr": true, "MCPAddr": true, "DatabaseURL": true, "Env": true}
 	seen := map[string]bool{}
 	contexts := make([]string, 0)
 	contextSeen := map[string]bool{}
@@ -253,15 +256,24 @@ func normalize(opts Options) (Options, renderData, error) {
 		})
 	}
 	envPrefix := strings.ToUpper(opts.App) + "_"
+	devCount := 2
+	if opts.API {
+		devCount++
+	}
+	if opts.MCP {
+		devCount++
+	}
 	data := renderData{
 		ProjectName: opts.Name,
 		ModulePath:  opts.ModulePath,
 		App:         opts.App,
 		EnvPrefix:   envPrefix,
 		API:         opts.API,
+		MCP:         opts.MCP,
 		SeedAdmin:   opts.SeedAdmin,
 		SDKGo:       opts.SDKGo,
 		SDKTS:       opts.SDKTS,
+		DevCount:    devCount,
 		Modules:     views,
 		Contexts:    contexts,
 	}
@@ -307,6 +319,9 @@ func Run(templateFS fs.FS, opts Options, log io.Writer) (*Result, error) {
 		}
 		rel := p
 		var target string
+		if strings.HasPrefix(rel, "server/libs/mcpx/") && !opts.MCP {
+			return nil
+		}
 		switch {
 		case strings.HasPrefix(rel, "docs/"):
 			target = rel
@@ -314,6 +329,8 @@ func Run(templateFS fs.FS, opts Options, log io.Writer) (*Result, error) {
 			sub := strings.TrimPrefix(rel, "root/")
 			if sub == "env.example.tmpl" {
 				sub = ".env.example.tmpl"
+			} else if sub == "env.example.gtmpl" {
+				sub = ".env.example.gtmpl"
 			}
 			target = sub
 		case strings.HasPrefix(rel, "sdk/"):
@@ -338,6 +355,9 @@ func Run(templateFS fs.FS, opts Options, log io.Writer) (*Result, error) {
 			if strings.HasPrefix(sub, "cmd/api/") && !opts.API {
 				return nil
 			}
+			if strings.HasPrefix(sub, "cmd/mcp/") && !opts.MCP {
+				return nil
+			}
 			if strings.HasPrefix(sub, "cmd/seedadmin/") && !opts.SeedAdmin {
 				return nil
 			}
@@ -347,8 +367,10 @@ func Run(templateFS fs.FS, opts Options, log io.Writer) (*Result, error) {
 		default:
 			return nil
 		}
-		render := strings.HasSuffix(target, ".tmpl")
+		render := strings.HasSuffix(target, ".gtmpl")
 		if render {
+			target = strings.TrimSuffix(target, ".gtmpl")
+		} else if strings.HasSuffix(target, ".tmpl") {
 			target = strings.TrimSuffix(target, ".tmpl")
 		}
 
@@ -371,7 +393,7 @@ func Run(templateFS fs.FS, opts Options, log io.Writer) (*Result, error) {
 		return result, err
 	}
 
-	libs, err := libDirs(templateFS)
+	libs, err := libDirs(templateFS, opts)
 	if err != nil {
 		return result, err
 	}
@@ -467,6 +489,9 @@ type Config struct{}
 	if opts.API {
 		placeholders = append(placeholders, fmt.Sprintf("server/apps/%s/cmd/api/handlers/.gitkeep", opts.App))
 	}
+	if opts.MCP {
+		placeholders = append(placeholders, fmt.Sprintf("server/apps/%s/cmd/mcp/handlers/.gitkeep", opts.App))
+	}
 	for _, rel := range placeholders {
 		if err := write(rel, nil); err != nil {
 			return result, err
@@ -481,16 +506,20 @@ type Config struct{}
 	return result, nil
 }
 
-func libDirs(templateFS fs.FS) ([]string, error) {
+func libDirs(templateFS fs.FS, opts Options) ([]string, error) {
 	entries, err := fs.ReadDir(templateFS, "server/libs")
 	if err != nil {
 		return nil, err
 	}
 	libs := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if e.IsDir() {
-			libs = append(libs, e.Name())
+		if !e.IsDir() {
+			continue
 		}
+		if e.Name() == "mcpx" && !opts.MCP {
+			continue
+		}
+		libs = append(libs, e.Name())
 	}
 	sort.Strings(libs)
 	return libs, nil

@@ -37,13 +37,16 @@ mise run dev
 {{- if .API}}
 | Public API | http://localhost:8082 |
 {{- end}}
+{{- if .MCP}}
+| MCP server | http://localhost:8081/mcp |
+{{- end}}
 
-Individual entrypoints: `mise run console`, `mise run runtime`{{if .API}}, `mise run api`{{end}}.
+Individual entrypoints: `mise run console`, `mise run runtime`{{if .API}}, `mise run api`{{end}}{{if .MCP}}, `mise run mcp`{{end}}.
 Generate OpenAPI schemas with `mise run specgen`.
 
 ## Layout
 
-- `server/apps/__APP__/cmd/` — entrypoints (`console`, `runtime`, `specgen`{{if .API}}, `api`{{end}}{{if .SeedAdmin}}, `seedadmin`{{end}})
+- `server/apps/__APP__/cmd/` — entrypoints (`console`, `runtime`, `specgen`{{if .API}}, `api`{{end}}{{if .MCP}}, `mcp`{{end}}{{if .SeedAdmin}}, `seedadmin`{{end}})
 - `server/apps/__APP__/modules/<context>/<module>/` — bounded-context modules
 - `server/libs/` — shared infrastructure only
 - `server/resources/migrations/<context>/` — goose migrations (one version table per context)
