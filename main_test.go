@@ -155,6 +155,7 @@ func TestScaffoldOptionalAndSDKs(t *testing.T) {
 		"sdk/go/go.mod",
 		"sdk/go/client.go",
 		"sdk/ts/package.json",
+		"sdk/ts/tsconfig.json",
 		"sdk/ts/src/index.ts",
 	} {
 		if !exists(filepath.Join(dest, filepath.FromSlash(rel))) {

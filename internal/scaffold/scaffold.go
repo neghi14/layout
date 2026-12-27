@@ -12,7 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"text/template"
 	"unicode"
@@ -181,7 +181,7 @@ func substitute(s string, d renderData) string {
 	).Replace(s)
 }
 
-func renderTemplate(fsys fs.FS, name string, text string, data any) ([]byte, error) {
+func renderTemplate(name string, text string, data any) ([]byte, error) {
 	tmpl, err := template.New(name).Parse(text)
 	if err != nil {
 		return nil, fmt.Errorf("parse template %s: %w", name, err)
@@ -293,18 +293,17 @@ func Run(templateFS fs.FS, opts Options, log io.Writer) (*Result, error) {
 	result := &Result{Dest: opts.Dest, Name: opts.Name, App: opts.App, EnvPrefix: data.EnvPrefix}
 	write := func(rel string, content []byte) error {
 		full := filepath.Join(opts.Dest, filepath.FromSlash(rel))
-		if _, err := os.Stat(full); err == nil {
-			fmt.Fprintf(log, "skip (exists): %s\n", full)
-			result.Skipped = append(result.Skipped, rel)
-			return nil
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(full, content, 0o644); err != nil {
+		created, err := writeExclusive(full, content)
+		if err != nil {
 			return err
+		}
+		if !created {
+			fmt.Fprintf(log, "skip (exists): %s\n", full)
+			result.Skipped = append(result.Skipped, rel)
+			return nil
 		}
 		result.Written = append(result.Written, rel)
 		return nil
@@ -380,7 +379,7 @@ func Run(templateFS fs.FS, opts Options, log io.Writer) (*Result, error) {
 		}
 		var content []byte
 		if render {
-			content, err = renderTemplate(templateFS, rel, substitute(string(raw), data), data)
+			content, err = renderTemplate(rel, substitute(string(raw), data), data)
 			if err != nil {
 				return err
 			}
@@ -453,7 +452,7 @@ type Config struct{}
 		base := fmt.Sprintf("server/apps/%s/modules/%s/%s", opts.App, mod.Context, mod.Name)
 		data := moduleTemplateData{renderData: data, Module: mod}
 		for _, name := range []string{"module.go", "config/config.go"} {
-			content, err := renderTemplate(templateFS, name, moduleFS[name], data)
+			content, err := renderTemplate(name, moduleFS[name], data)
 			if err != nil {
 				return result, err
 			}
@@ -521,8 +520,30 @@ func libDirs(templateFS fs.FS, opts Options) ([]string, error) {
 		}
 		libs = append(libs, e.Name())
 	}
-	sort.Strings(libs)
+	slices.Sort(libs)
 	return libs, nil
+}
+
+// writeExclusive creates path with O_EXCL so existing files are never
+// overwritten, even if another process creates one after we start.
+func writeExclusive(path string, content []byte) (bool, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	if _, err := f.Write(content); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return false, err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return false, err
+	}
+	return true, nil
 }
 
 func verify(opts Options, libs []string, log io.Writer) error {

@@ -18,14 +18,14 @@ run = "cd server/apps/{{.App}} && go run ./cmd/specgen"
 {{- if .SDKGo}}
 
 [tasks."sdk:go"]
-description = "Generate the Go SDK client from the public API schema"
+description = "Build the Go SDK skeleton"
 run = "cd sdk/go && go build ./..."
 {{- end}}
 {{- if .SDKTS}}
 
 [tasks."sdk:ts"]
-description = "Generate the TypeScript SDK client from the public API schema"
-run = "cd sdk/ts && pnpm install && pnpm build"
+description = "Type-check the TypeScript SDK skeleton"
+run = "cd sdk/ts && pnpm install && pnpm typecheck"
 {{- end}}
 
 [tasks.migrate]

@@ -48,7 +48,7 @@ func usage(w io.Writer) {
 
 Scaffolds the standard project arrangement into --dest:
   root files · docs/ stubs · server/ (apps/<app> with cmd/{console,runtime,specgen},
-  optionally cmd/api and cmd/seedadmin, internal/bootstrap, config/ and
+  optionally cmd/api, cmd/mcp and cmd/seedadmin, internal/bootstrap, config/ and
   modules/<context>/<module>/, plus libs/) · web/ mobile/ resources/ · optional sdk/
 
 Options:

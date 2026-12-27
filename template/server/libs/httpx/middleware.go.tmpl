@@ -3,7 +3,6 @@ package httpx
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -32,11 +31,7 @@ func RequestID(ctx context.Context) string {
 }
 
 func newRequestID() string {
-	bytes := make([]byte, 16)
-	if _, err := rand.Read(bytes); err != nil {
-		return "unavailable"
-	}
-	return hex.EncodeToString(bytes)
+	return rand.Text()
 }
 
 func validRequestID(value string) bool {
