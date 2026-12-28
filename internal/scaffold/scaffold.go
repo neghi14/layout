@@ -245,15 +245,7 @@ func normalize(opts Options) (Options, renderData, error) {
 			contextSeen[m.Context] = true
 			contexts = append(contexts, m.Context)
 		}
-		views = append(views, moduleView{
-			Context:  m.Context,
-			Name:     m.Name,
-			Field:    field,
-			CfgAlias: m.Name + "config",
-			ModAlias: m.Name + "module",
-			Var:      lowerFirst(field) + "Module",
-			EnvName:  strings.ToUpper(m.Name),
-		})
+		views = append(views, moduleViewFor(m))
 	}
 	envPrefix := strings.ToUpper(opts.App) + "_"
 	devCount := 2
@@ -413,64 +405,8 @@ func Run(templateFS fs.FS, opts Options, log io.Writer) (*Result, error) {
 		return result, err
 	}
 
-	moduleFS := make(map[string]string)
-	moduleFS["module.go"] = `package {{.Module.Name}}
-
-import (
-	"{{.ModulePath}}/server/apps/{{.App}}/modules/{{.Module.Context}}/{{.Module.Name}}/config"
-	"{{.ModulePath}}/server/libs/shared/module"
-)
-
-// Capabilities aggregates the service contracts published by this module.
-type Capabilities struct{}
-
-// Module wires this bounded-context module into the application bootstrap.
-// Inject cross-module contracts with Connect* methods before Setup runs.
-type Module struct {
-	cfg *config.Config
-}
-
-func New(cfg *config.Config) *Module { return &Module{cfg: cfg} }
-
-func (m *Module) Name() string { return "{{.Module.Name}}" }
-
-func (m *Module) Capabilities() *Capabilities { return &Capabilities{} }
-
-func (m *Module) Setup(ctx *module.Context) error { return nil }
-
-var _ module.Module = (*Module)(nil)
-`
-	moduleFS["config/config.go"] = `// Package config holds the {{.Module.Name}} module configuration read from
-// {{.EnvPrefix}}{{.Module.EnvName}}_* environment variables.
-package config
-
-// Config is the {{.Module.Name}} module configuration.
-type Config struct{}
-`
-
 	for _, mod := range data.Modules {
-		base := fmt.Sprintf("server/apps/%s/modules/%s/%s", opts.App, mod.Context, mod.Name)
-		data := moduleTemplateData{renderData: data, Module: mod}
-		for _, name := range []string{"module.go", "config/config.go"} {
-			content, err := renderTemplate(name, moduleFS[name], data)
-			if err != nil {
-				return result, err
-			}
-			if err := write(base+"/"+name, content); err != nil {
-				return result, err
-			}
-		}
-		for _, dir := range []string{
-			"contracts/dto", "contracts/events", "contracts/service",
-			"internal/domain",
-			"internal/application/dto", "internal/application/ports", "internal/application/usecase",
-			"internal/adapter",
-		} {
-			if err := write(base+"/"+dir+"/.gitkeep", nil); err != nil {
-				return result, err
-			}
-		}
-		if err := write(fmt.Sprintf("server/resources/queries/%s/%s/.gitkeep", mod.Context, mod.Name), nil); err != nil {
+		if err := writeModuleSkeleton(write, data, mod); err != nil {
 			return result, err
 		}
 	}
@@ -503,6 +439,80 @@ type Config struct{}
 		}
 	}
 	return result, nil
+}
+
+func moduleViewFor(m Module) moduleView {
+	field := title(m.Name)
+	return moduleView{
+		Context:  m.Context,
+		Name:     m.Name,
+		Field:    field,
+		CfgAlias: m.Name + "config",
+		ModAlias: m.Name + "module",
+		Var:      lowerFirst(field) + "Module",
+		EnvName:  strings.ToUpper(m.Name),
+	}
+}
+
+var moduleSources = map[string]string{
+	"module.go": `package {{.Module.Name}}
+
+import (
+	"{{.ModulePath}}/server/apps/{{.App}}/modules/{{.Module.Context}}/{{.Module.Name}}/config"
+	"{{.ModulePath}}/server/libs/shared/module"
+)
+
+// Capabilities aggregates the service contracts published by this module.
+type Capabilities struct{}
+
+// Module wires this bounded-context module into the application bootstrap.
+// Inject cross-module contracts with Connect* methods before Setup runs.
+type Module struct {
+	cfg *config.Config
+}
+
+func New(cfg *config.Config) *Module { return &Module{cfg: cfg} }
+
+func (m *Module) Name() string { return "{{.Module.Name}}" }
+
+func (m *Module) Capabilities() *Capabilities { return &Capabilities{} }
+
+func (m *Module) Setup(ctx *module.Context) error { return nil }
+
+var _ module.Module = (*Module)(nil)
+`,
+	"config/config.go": `// Package config holds the {{.Module.Name}} module configuration read from
+// {{.EnvPrefix}}{{.Module.EnvName}}_* environment variables.
+package config
+
+// Config is the {{.Module.Name}} module configuration.
+type Config struct{}
+`,
+}
+
+func writeModuleSkeleton(write func(rel string, content []byte) error, data renderData, mod moduleView) error {
+	base := fmt.Sprintf("server/apps/%s/modules/%s/%s", data.App, mod.Context, mod.Name)
+	tmplData := moduleTemplateData{renderData: data, Module: mod}
+	for _, name := range []string{"module.go", "config/config.go"} {
+		content, err := renderTemplate(name, moduleSources[name], tmplData)
+		if err != nil {
+			return err
+		}
+		if err := write(base+"/"+name, content); err != nil {
+			return err
+		}
+	}
+	for _, dir := range []string{
+		"contracts/dto", "contracts/events", "contracts/service",
+		"internal/domain",
+		"internal/application/dto", "internal/application/ports", "internal/application/usecase",
+		"internal/adapter",
+	} {
+		if err := write(base+"/"+dir+"/.gitkeep", nil); err != nil {
+			return err
+		}
+	}
+	return write(fmt.Sprintf("server/resources/queries/%s/%s/.gitkeep", mod.Context, mod.Name), nil)
 }
 
 func libDirs(templateFS fs.FS, opts Options) ([]string, error) {
@@ -546,10 +556,34 @@ func writeExclusive(path string, content []byte) (bool, error) {
 	return true, nil
 }
 
-func verify(opts Options, libs []string, log io.Writer) error {
+func goBinary(log io.Writer) (string, error) {
 	goBin, err := exec.LookPath("go")
 	if err != nil {
 		fmt.Fprintln(log, "warning: go not found; skipped verification")
+		return "", err
+	}
+	return goBin, nil
+}
+
+func runGoChecks(goBin, dir string, standalone bool, log io.Writer) error {
+	for _, args := range [][]string{{"build", "./..."}, {"test", "./..."}} {
+		cmd := exec.Command(goBin, args...)
+		cmd.Dir = dir
+		cmd.Stdout = log
+		cmd.Stderr = log
+		if standalone {
+			cmd.Env = append(os.Environ(), "GOWORK=off")
+		}
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("go %s in %s: %w", strings.Join(args, " "), dir, err)
+		}
+	}
+	return nil
+}
+
+func verify(opts Options, libs []string, log io.Writer) error {
+	goBin, err := goBinary(log)
+	if err != nil {
 		return nil
 	}
 	dirs := []string{filepath.Join(opts.Dest, "server", "apps", opts.App)}
@@ -559,15 +593,10 @@ func verify(opts Options, libs []string, log io.Writer) error {
 	if opts.SDKGo {
 		dirs = append(dirs, filepath.Join(opts.Dest, "sdk", "go"))
 	}
+	sdkDir := filepath.Join(opts.Dest, "sdk", "go")
 	for _, dir := range dirs {
-		for _, args := range [][]string{{"build", "./..."}, {"test", "./..."}} {
-			cmd := exec.Command(goBin, args...)
-			cmd.Dir = dir
-			cmd.Stdout = log
-			cmd.Stderr = log
-			if err := cmd.Run(); err != nil {
-				return fmt.Errorf("go %s in %s: %w", strings.Join(args, " "), dir, err)
-			}
+		if err := runGoChecks(goBin, dir, dir == sdkDir, log); err != nil {
+			return err
 		}
 	}
 	fmt.Fprintln(log, "verified: every module builds and all tests pass")

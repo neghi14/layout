@@ -54,6 +54,52 @@ layout init \
   --sdk go,ts
 ```
 
+### Working with an existing project
+
+All follow-up commands detect the project from `--dest` (default `.`) and read
+the app name and module path from the project. New files are never overwritten;
+wiring commands merge into existing `config.go`, `bootstrap.go`, `go.work`,
+`mise.toml` and `CONTEXT_MAP.MD` files.
+
+```bash
+layout add module <context/module>          # create module and wire config/bootstrap
+layout add lib <name>                       # copy a shared lib and update go.work
+layout add sdk <go|ts|go,ts>                # add SDK skeletons and mise tasks
+layout doctor                               # check project structure and wiring
+layout list [libs|sdks|artifacts|commands]  # list what layout can generate
+```
+
+Generate module artifacts inside an existing module:
+
+```bash
+layout module add domain --module <context/module> \
+  [--aggregate Name] [--entity Name] [--vo Name] [--error Name] \
+  [--kind invalid|unauthorized|forbidden|not_found|conflict|rate_limited|payload_too_large]
+layout module add usecase --module <context/module> --name Name
+layout module add port --module <context/module> --name Name
+layout module add port --acl --module <context/module> [--name Name]
+layout module add dto --module <context/module> --name Name
+layout module add contract-service --module <context/module> --name Name
+layout module add contract-dto --module <context/module> --name Name
+layout module add contract-event --module <context/module> --name Name
+```
+
+`layout add ...` accepts `--dest DIR` (default `.`) and `--skip-verify` to skip
+the `go build`/`go test` check. `layout module add ...` accepts `--dest DIR`
+and `--module <context/module>`.
+
+`--aggregate Invoice` generates `Invoice`, `InvoiceEntity`, `ErrInvoice` and
+`InvoiceEvent` in `aggregate_invoice.go`, `entity_invoice.go`,
+`error_invoice.go` and `event_invoice.go`. `--entity InvoiceLine` creates
+`InvoiceLineEntity` in `entity_invoice_line.go` and fails if that file already
+exists. Value objects use `vo_<name>.go`; existing errors, events and other
+domain files are skipped, while requests that would collide with an existing
+Go declaration fail before anything is written. `--kind` sets the
+`kernel.DomainError` kind used by generated errors (default `invalid`).
+`--acl` on `port` writes `internal/application/ports/acl.go` (and fails if it
+already exists); with `--name Foo` it declares `type Foo interface{}`, without
+`--name` it contains only the package declaration.
+
 ### After scaffolding
 
 ```bash
