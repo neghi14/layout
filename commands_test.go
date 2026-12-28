@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/neghi14/layout/internal/scaffold"
 )
@@ -315,6 +316,197 @@ func TestAddSDKIgnoresParentGoWork(t *testing.T) {
 	}
 }
 
+func TestTransportHandlers(t *testing.T) {
+	dest := buildTestProject(t)
+	if _, err := scaffold.AddHTTPHandler(dest, "core/core", "IssueInvoice", "console", "POST", "/invoices/issue", io.Discard); err != nil {
+		t.Fatalf("AddHTTPHandler: %v", err)
+	}
+	handlerPath := filepath.Join(dest, "server/apps/tucked/cmd/console/handlers/issue_invoice.go")
+	assertGoParses(t, handlerPath)
+	src := readFile(t, handlerPath)
+	for _, want := range []string{
+		"func RegisterIssueInvoice",
+		`r.Method("POST", "/invoices/issue"`,
+		"c.Parse(&input)",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("http handler missing %q:\n%s", want, src)
+		}
+	}
+	routerPath := filepath.Join(dest, "server/apps/tucked/cmd/console/router/router.go")
+	router := readFile(t, routerPath)
+	for _, want := range []string{
+		`"github.com/neghi14/tucked/server/apps/tucked/cmd/console/handlers"`,
+		"handlers.RegisterIssueInvoice(r, caps)",
+	} {
+		if !strings.Contains(router, want) {
+			t.Errorf("console router missing %q:\n%s", want, router)
+		}
+	}
+	assertGoParses(t, routerPath)
+	if _, err := scaffold.AddHTTPHandler(dest, "core/core", "IssueInvoice", "console", "POST", "/invoices/issue", io.Discard); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("expected existing handler to fail, got %v", err)
+	}
+	if _, err := scaffold.AddHTTPHandler(dest, "core/core", "GetInvoice", "console", "GET", "/invoices/{id}", io.Discard); err != nil {
+		t.Fatalf("AddHTTPHandler GET: %v", err)
+	}
+	if getSrc := readFile(t, filepath.Join(dest, "server/apps/tucked/cmd/console/handlers/get_invoice.go")); strings.Contains(getSrc, "c.Parse") {
+		t.Errorf("GET handler should not parse a request body:\n%s", getSrc)
+	}
+	if _, err := scaffold.AddHTTPHandler(dest, "core/core", "CreateInvoice", "api", "POST", "/invoices", io.Discard); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("expected missing api transport error, got %v", err)
+	}
+	if _, err := scaffold.AddMCPHandler(dest, "core/core", "IssueInvoice", io.Discard); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("expected missing mcp transport error, got %v", err)
+	}
+	for _, tc := range []struct {
+		transport, method, path string
+	}{
+		{"grpc", "POST", "/x"},
+		{"console", "BREW", "/x"},
+		{"console", "POST", "invoices"},
+	} {
+		if _, err := scaffold.AddHTTPHandler(dest, "core/core", "Bad", tc.transport, tc.method, tc.path, io.Discard); err == nil {
+			t.Errorf("expected validation error for %+v", tc)
+		}
+	}
+
+	dest2 := t.TempDir()
+	if _, err := scaffold.Run(templateRoot(), scaffold.Options{
+		Dest:       dest2,
+		Name:       "Tucked",
+		ModulePath: "github.com/neghi14/tucked",
+		Modules:    []scaffold.Module{{Context: "core", Name: "core"}},
+		API:        true,
+		MCP:        true,
+		SkipVerify: true,
+	}, io.Discard); err != nil {
+		t.Fatalf("scaffold.Run: %v", err)
+	}
+	if _, err := scaffold.AddHTTPHandler(dest2, "core/core", "UpdateInvoice", "api", "PUT", "/invoices/{id}", io.Discard); err != nil {
+		t.Fatalf("AddHTTPHandler api: %v", err)
+	}
+	apiHandler := filepath.Join(dest2, "server/apps/tucked/cmd/api/handlers/update_invoice.go")
+	assertGoParses(t, apiHandler)
+	apiRouter := filepath.Join(dest2, "server/apps/tucked/cmd/api/router/router.go")
+	apiRouterSrc := readFile(t, apiRouter)
+	for _, want := range []string{
+		`"github.com/neghi14/tucked/server/apps/tucked/cmd/api/handlers"`,
+		"handlers.RegisterUpdateInvoice(r, caps)",
+	} {
+		if !strings.Contains(apiRouterSrc, want) {
+			t.Errorf("api router missing %q:\n%s", want, apiRouterSrc)
+		}
+	}
+	assertGoParses(t, apiRouter)
+	if _, err := scaffold.AddMCPHandler(dest2, "core/core", "IssueInvoice", io.Discard); err != nil {
+		t.Fatalf("AddMCPHandler: %v", err)
+	}
+	mcpHandler := filepath.Join(dest2, "server/apps/tucked/cmd/mcp/handlers/issue_invoice.go")
+	assertGoParses(t, mcpHandler)
+	mcpSrc := readFile(t, mcpHandler)
+	for _, want := range []string{
+		"func RegisterIssueInvoice",
+		`mcpx.NewTool[IssueInvoiceInput, IssueInvoiceOutput]("issue_invoice"`,
+	} {
+		if !strings.Contains(mcpSrc, want) {
+			t.Errorf("mcp handler missing %q:\n%s", want, mcpSrc)
+		}
+	}
+	mcpRouter := filepath.Join(dest2, "server/apps/tucked/cmd/mcp/router/router.go")
+	mcpRouterSrc := readFile(t, mcpRouter)
+	for _, want := range []string{
+		`"github.com/neghi14/tucked/server/apps/tucked/cmd/mcp/handlers"`,
+		"handlers.RegisterIssueInvoice(server, caps)",
+	} {
+		if !strings.Contains(mcpRouterSrc, want) {
+			t.Errorf("mcp router missing %q:\n%s", want, mcpRouterSrc)
+		}
+	}
+	assertGoParses(t, mcpRouter)
+	assertNoTokens(t, dest2)
+}
+
+func TestRuntimeHandlers(t *testing.T) {
+	dest := buildTestProject(t)
+	if _, err := scaffold.AddEventHandler(dest, "core/core", "InvoiceIssued", io.Discard); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("expected missing contract event error, got %v", err)
+	}
+	if _, err := scaffold.AddContractEvent(dest, "core/core", "InvoiceIssued", io.Discard); err != nil {
+		t.Fatalf("AddContractEvent: %v", err)
+	}
+	if _, err := scaffold.AddEventHandler(dest, "core/core", "InvoiceIssued", io.Discard); err != nil {
+		t.Fatalf("AddEventHandler: %v", err)
+	}
+	handlerPath := filepath.Join(dest, "server/apps/tucked/cmd/runtime/events/invoice_issued.go")
+	assertGoParses(t, handlerPath)
+	src := readFile(t, handlerPath)
+	for _, want := range []string{
+		"type InvoiceIssuedHandler struct",
+		"func (h *InvoiceIssuedHandler) Subscription() sharedevents.Subscription",
+		"moduleevents.InvoiceIssued{}",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("event handler missing %q:\n%s", want, src)
+		}
+	}
+	wirePath := filepath.Join(dest, "server/apps/tucked/cmd/runtime/wire.go")
+	wire := readFile(t, wirePath)
+	for _, want := range []string{
+		`runtimeevents "github.com/neghi14/tucked/server/apps/tucked/cmd/runtime/events"`,
+		"runtimeevents.NewInvoiceIssuedHandler(b.Capabilities()).Subscription(),",
+	} {
+		if !strings.Contains(wire, want) {
+			t.Errorf("wire.go missing %q:\n%s", want, wire)
+		}
+	}
+	assertGoParses(t, wirePath)
+	if _, err := scaffold.AddEventHandler(dest, "core/core", "InvoiceIssued", io.Discard); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("expected existing event handler to fail, got %v", err)
+	}
+
+	if _, err := scaffold.AddWorker(dest, "core/core", "ReconcileInvoices", 5*time.Minute, io.Discard); err != nil {
+		t.Fatalf("AddWorker: %v", err)
+	}
+	workerPath := filepath.Join(dest, "server/apps/tucked/cmd/runtime/worker/reconcile_invoices.go")
+	assertGoParses(t, workerPath)
+	workerSrc := readFile(t, workerPath)
+	for _, want := range []string{
+		"type ReconcileInvoices struct",
+		`return "reconcile_invoices"`,
+		"return 5 * time.Minute",
+	} {
+		if !strings.Contains(workerSrc, want) {
+			t.Errorf("worker missing %q:\n%s", want, workerSrc)
+		}
+	}
+	wire = readFile(t, wirePath)
+	for _, want := range []string{
+		`runtimeworker "github.com/neghi14/tucked/server/apps/tucked/cmd/runtime/worker"`,
+		"runtimeworker.NewReconcileInvoices(b.Capabilities()),",
+	} {
+		if !strings.Contains(wire, want) {
+			t.Errorf("wire.go missing %q:\n%s", want, wire)
+		}
+	}
+	assertGoParses(t, wirePath)
+	if _, err := scaffold.AddWorker(dest, "core/core", "ReconcileInvoices", time.Minute, io.Discard); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("expected existing worker to fail, got %v", err)
+	}
+	if _, err := scaffold.AddWorker(dest, "core/core", "BadInterval", 0, io.Discard); err == nil {
+		t.Errorf("expected non-positive interval to fail")
+	}
+
+	dest2 := buildTestProject(t)
+	if err := os.Remove(filepath.Join(dest2, "server/apps/tucked/cmd/runtime/wire.go")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scaffold.AddWorker(dest2, "core/core", "Cleanup", time.Minute, io.Discard); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("expected missing wire.go error, got %v", err)
+	}
+	assertNoTokens(t, dest)
+}
+
 func TestDoctorAndList(t *testing.T) {
 	dest := buildTestProject(t)
 	issues, err := scaffold.Doctor(dest)
@@ -385,6 +577,33 @@ func TestCLIAddAndModuleCommands(t *testing.T) {
 	assertGoParses(t, aclPath)
 	if aclSrc := readFile(t, aclPath); strings.TrimSpace(aclSrc) != "package ports" {
 		t.Errorf("empty acl port should contain only package declaration:\n%s", aclSrc)
+	}
+	out.Reset()
+	if err := runModule([]string{"add", "http", "--dest", dest, "--module", "billing/invoice", "--name", "IssueInvoice", "--method", "POST", "--path", "/invoices/issue"}, &out, &errBuf); err != nil {
+		t.Fatalf("runModule http: %v", err)
+	}
+	if !exists(filepath.Join(dest, "server/apps/tucked/cmd/console/handlers/issue_invoice.go")) {
+		t.Fatal("http handler not created")
+	}
+	out.Reset()
+	if err := runModule([]string{"add", "contract-event", "--dest", dest, "--module", "billing/invoice", "--name", "InvoiceIssued"}, &out, &errBuf); err != nil {
+		t.Fatalf("runModule contract-event: %v", err)
+	}
+	out.Reset()
+	if err := runModule([]string{"add", "event", "--dest", dest, "--module", "billing/invoice", "--name", "InvoiceIssued"}, &out, &errBuf); err != nil {
+		t.Fatalf("runModule event: %v", err)
+	}
+	out.Reset()
+	if err := runModule([]string{"add", "worker", "--dest", dest, "--module", "billing/invoice", "--name", "ReconcileInvoices", "--interval", "30s"}, &out, &errBuf); err != nil {
+		t.Fatalf("runModule worker: %v", err)
+	}
+	for _, rel := range []string{
+		"server/apps/tucked/cmd/runtime/events/invoice_issued.go",
+		"server/apps/tucked/cmd/runtime/worker/reconcile_invoices.go",
+	} {
+		if !exists(filepath.Join(dest, filepath.FromSlash(rel))) {
+			t.Fatalf("missing %s", rel)
+		}
 	}
 	out.Reset()
 	if err := runDoctor([]string{"--dest", dest}, &out, &errBuf); err != nil {

@@ -1,0 +1,21 @@
+package main
+
+import (
+	"__MODULE_PATH__/server/apps/__APP__/internal/bootstrap"
+	"__MODULE_PATH__/server/libs/shared/events"
+	"__MODULE_PATH__/server/libs/shared/worker"
+)
+
+// subscriptions returns the integration-event subscriptions consumed by the runtime.
+func subscriptions(b *bootstrap.Bootstrap) []events.Subscription {
+	return []events.Subscription{
+		// layout:subscriptions
+	}
+}
+
+// workers returns the periodic workers run by the runtime.
+func workers(b *bootstrap.Bootstrap) []worker.Work {
+	return []worker.Work{
+		// layout:workers
+	}
+}

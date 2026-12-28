@@ -82,6 +82,11 @@ layout module add dto --module <context/module> --name Name
 layout module add contract-service --module <context/module> --name Name
 layout module add contract-dto --module <context/module> --name Name
 layout module add contract-event --module <context/module> --name Name
+layout module add http --module <context/module> --name Name \
+  [--transport console|api] [--method POST] --path /path
+layout module add mcp --module <context/module> --name Name
+layout module add event --module <context/module> --name EventName
+layout module add worker --module <context/module> --name Name [--interval 1m]
 ```
 
 `layout add ...` accepts `--dest DIR` (default `.`) and `--skip-verify` to skip
@@ -99,6 +104,17 @@ Go declaration fail before anything is written. `--kind` sets the
 `--acl` on `port` writes `internal/application/ports/acl.go` (and fails if it
 already exists); with `--name Foo` it declares `type Foo interface{}`, without
 `--name` it contains only the package declaration.
+
+`module add http` writes `cmd/<transport>/handlers/<name>.go` and registers the
+route in that transport's `router.go`. `module add mcp` writes
+`cmd/mcp/handlers/<name>.go` and registers the tool on the MCP server. The `api`
+transport requires `--api` at init; MCP requires `--mcp`.
+
+`module add event` writes `cmd/runtime/events/<name>.go` for an existing contract
+event (create it with `contract-event` first) and registers its subscription in
+`cmd/runtime/wire.go`. `module add worker` writes
+`cmd/runtime/worker/<name>.go` and registers it in `cmd/runtime/wire.go`; the
+runtime runs workers on their interval and subscribes event handlers on startup.
 
 ### After scaffolding
 

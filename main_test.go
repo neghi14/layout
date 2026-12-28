@@ -72,6 +72,7 @@ func TestScaffoldDefaults(t *testing.T) {
 		"server/resources/migrations/platform/.gitkeep",
 		"server/resources/migrations/catalog/.gitkeep",
 		"server/resources/queries/catalog/plans/.gitkeep",
+		".agents/skills/layout/SKILL.md",
 		"web/.gitkeep",
 		"mobile/.gitkeep",
 	}
@@ -115,6 +116,15 @@ func TestScaffoldDefaults(t *testing.T) {
 	mise := readFile(t, filepath.Join(dest, "mise.toml"))
 	if strings.Contains(mise, "[tasks.api]") {
 		t.Errorf("mise must not include api task by default:\n%s", mise)
+	}
+	skill := readFile(t, filepath.Join(dest, ".agents/skills/layout/SKILL.md"))
+	for _, want := range []string{
+		"layout add module", "layout module add http", "layout module add worker",
+		"App folder: `server/apps/tucked/`", "Environment prefix: `TUCKED_`",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("layout skill missing %q", want)
+		}
 	}
 	if strings.Contains(readFile(t, filepath.Join(dest, "docs/CONTEXT_MAP.MD")), "`platform/user`") == false {
 		t.Errorf("CONTEXT_MAP missing module list")

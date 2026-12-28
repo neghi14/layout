@@ -53,5 +53,6 @@ Generate OpenAPI schemas with `mise run specgen`.
 - `server/resources/queries/<context>/<module>/` — sqlc queries
 - `resources/openapi/` — generated OpenAPI schemas
 - `docs/` — product, technical, context and design documents
+- `.agents/skills/layout/SKILL.md` — agent skill for extending this project with `layout`
 
 Next: run `$bootstrapper` to fill `docs/` and `$domain-modeling` for `CONTEXT.md`.

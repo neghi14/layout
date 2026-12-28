@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/neghi14/layout/internal/scaffold"
 )
@@ -79,6 +80,11 @@ func usage(w io.Writer) {
   layout module add contract-service [--dest DIR] --module <context/module> --name <Name>
   layout module add contract-dto [--dest DIR] --module <context/module> --name <Name>
   layout module add contract-event [--dest DIR] --module <context/module> --name <Name>
+  layout module add http [--dest DIR] --module <context/module> --name <Name>
+        [--transport console|api] [--method POST] --path /path
+  layout module add mcp [--dest DIR] --module <context/module> --name <Name>
+  layout module add event [--dest DIR] --module <context/module> --name <EventName>
+  layout module add worker [--dest DIR] --module <context/module> --name <Name> [--interval 1m]
   layout doctor [--dest DIR]
   layout list [libs|sdks|artifacts|commands]
   layout version
@@ -230,7 +236,7 @@ func runAdd(args []string, stdout, stderr io.Writer) error {
 
 func runModule(args []string, stdout, stderr io.Writer) error {
 	if len(args) < 2 || args[0] != "add" {
-		return fmt.Errorf("usage: layout module add <domain|usecase|port|dto|contract-service|contract-dto|contract-event> ...")
+		return fmt.Errorf("usage: layout module add <domain|usecase|port|dto|contract-service|contract-dto|contract-event|http|mcp|event|worker> ...")
 	}
 	kind := args[1]
 	switch kind {
@@ -291,6 +297,113 @@ func runModule(args []string, stdout, stderr io.Writer) error {
 		}
 		printAddResult(stdout, result)
 		return nil
+	case "http":
+		fs := flag.NewFlagSet("module add http", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		dest := fs.String("dest", ".", "target directory")
+		module := fs.String("module", "", "module as context/module")
+		name := fs.String("name", "", "handler name")
+		transport := fs.String("transport", "console", "transport: console or api")
+		method := fs.String("method", "POST", "HTTP method")
+		path := fs.String("path", "", "route path, e.g. /invoices/issue")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		if fs.NArg() > 0 {
+			return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+		}
+		if strings.TrimSpace(*module) == "" {
+			return fmt.Errorf("--module is required (context/module)")
+		}
+		if strings.TrimSpace(*name) == "" {
+			return fmt.Errorf("--name is required")
+		}
+		if strings.TrimSpace(*path) == "" {
+			return fmt.Errorf("--path is required")
+		}
+		result, err := scaffold.AddHTTPHandler(*dest, *module, *name, *transport, *method, *path, stderr)
+		if err != nil {
+			return err
+		}
+		printAddResult(stdout, result)
+		return nil
+	case "mcp":
+		fs := flag.NewFlagSet("module add mcp", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		dest := fs.String("dest", ".", "target directory")
+		module := fs.String("module", "", "module as context/module")
+		name := fs.String("name", "", "handler name")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		if fs.NArg() > 0 {
+			return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+		}
+		if strings.TrimSpace(*module) == "" {
+			return fmt.Errorf("--module is required (context/module)")
+		}
+		if strings.TrimSpace(*name) == "" {
+			return fmt.Errorf("--name is required")
+		}
+		result, err := scaffold.AddMCPHandler(*dest, *module, *name, stderr)
+		if err != nil {
+			return err
+		}
+		printAddResult(stdout, result)
+		return nil
+	case "event":
+		fs := flag.NewFlagSet("module add event", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		dest := fs.String("dest", ".", "target directory")
+		module := fs.String("module", "", "module as context/module")
+		name := fs.String("name", "", "contract event type name, e.g. InvoiceIssued")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		if fs.NArg() > 0 {
+			return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+		}
+		if strings.TrimSpace(*module) == "" {
+			return fmt.Errorf("--module is required (context/module)")
+		}
+		if strings.TrimSpace(*name) == "" {
+			return fmt.Errorf("--name is required")
+		}
+		result, err := scaffold.AddEventHandler(*dest, *module, *name, stderr)
+		if err != nil {
+			return err
+		}
+		printAddResult(stdout, result)
+		return nil
+	case "worker":
+		fs := flag.NewFlagSet("module add worker", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		dest := fs.String("dest", ".", "target directory")
+		module := fs.String("module", "", "module as context/module")
+		name := fs.String("name", "", "worker name")
+		interval := fs.String("interval", "1m", "worker interval (Go duration)")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		if fs.NArg() > 0 {
+			return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+		}
+		if strings.TrimSpace(*module) == "" {
+			return fmt.Errorf("--module is required (context/module)")
+		}
+		if strings.TrimSpace(*name) == "" {
+			return fmt.Errorf("--name is required")
+		}
+		every, err := time.ParseDuration(*interval)
+		if err != nil || every <= 0 {
+			return fmt.Errorf("invalid --interval %q (use a positive Go duration, e.g. 1m)", *interval)
+		}
+		result, err := scaffold.AddWorker(*dest, *module, *name, every, stderr)
+		if err != nil {
+			return err
+		}
+		printAddResult(stdout, result)
+		return nil
 	case "usecase", "dto", "contract-service", "contract-dto", "contract-event":
 		fs := flag.NewFlagSet("module add "+kind, flag.ContinueOnError)
 		fs.SetOutput(stderr)
@@ -329,7 +442,7 @@ func runModule(args []string, stdout, stderr io.Writer) error {
 		printAddResult(stdout, result)
 		return nil
 	default:
-		return fmt.Errorf("unknown module artifact %q (use domain, usecase, port, dto, contract-service, contract-dto or contract-event)", kind)
+		return fmt.Errorf("unknown module artifact %q (use domain, usecase, port, dto, contract-service, contract-dto, contract-event, http, mcp, event or worker)", kind)
 	}
 }
 
@@ -396,6 +509,7 @@ func listCommands(w io.Writer) error {
 		"init", "add module", "add lib", "add sdk",
 		"module add domain", "module add usecase", "module add port", "module add dto",
 		"module add contract-service", "module add contract-dto", "module add contract-event",
+		"module add http", "module add mcp", "module add event", "module add worker",
 		"doctor", "list", "version",
 	} {
 		fmt.Fprintln(w, "  "+c)
@@ -427,6 +541,10 @@ func listFilter(w io.Writer, filter string) error {
 		fmt.Fprintln(w, "  contract-service --name <Name>")
 		fmt.Fprintln(w, "  contract-dto --name <Name>")
 		fmt.Fprintln(w, "  contract-event --name <Name>")
+		fmt.Fprintln(w, "  http --name <Name> --method <METHOD> --path /path [--transport console|api]")
+		fmt.Fprintln(w, "  mcp --name <Name>")
+		fmt.Fprintln(w, "  event --name <EventName>")
+		fmt.Fprintln(w, "  worker --name <Name> [--interval 1m]")
 	}
 	return nil
 }

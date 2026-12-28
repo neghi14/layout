@@ -1,5 +1,5 @@
 // Command runtime runs __PROJECT_NAME__'s background jobs and integration-event
-// consumers. It exposes no public routes; workers are wired with the first job.
+// consumers. It exposes no public routes.
 package main
 
 import (
@@ -11,6 +11,7 @@ import (
 
 	"__MODULE_PATH__/server/apps/__APP__/config"
 	"__MODULE_PATH__/server/apps/__APP__/internal/bootstrap"
+	"__MODULE_PATH__/server/libs/shared/worker"
 )
 
 func main() {
@@ -33,7 +34,19 @@ func main() {
 	}
 	defer b.Close()
 
-	logger.Info("runtime started", "env", cfg.Env)
-	<-ctx.Done()
+	for _, sub := range subscriptions(b) {
+		eventName := ""
+		if sub.Event != nil {
+			eventName = sub.Event.Name()
+		}
+		if err := b.EventBus().Subscribe(sub.Event, sub.Handler); err != nil {
+			logger.Error("subscribe integration event", "event", eventName, "error", err)
+			os.Exit(1)
+		}
+	}
+
+	works := workers(b)
+	logger.Info("runtime started", "env", cfg.Env, "workers", len(works))
+	worker.Run(ctx, works, logger)
 	logger.Info("runtime stopping")
 }

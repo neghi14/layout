@@ -109,7 +109,7 @@ func declaredNames(src []byte) []string {
 	return names
 }
 
-func existingDomainNames(dir string) (map[string]string, error) {
+func existingDeclaredNames(dir string) (map[string]string, error) {
 	names := map[string]string{}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -322,7 +322,7 @@ func (%[1]s) Name() string { return "%[4]s" }
 		}
 	}
 
-	existing, err := existingDomainNames(domainDir)
+	existing, err := existingDeclaredNames(domainDir)
 	if err != nil {
 		return nil, err
 	}
